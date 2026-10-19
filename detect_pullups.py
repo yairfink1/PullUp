@@ -120,6 +120,12 @@ def simulate_with_trace(
             else:
                 x_streak = 0
 
+            # If before first confirmed rep a massive mount jump shockwave (envelope >= 355 mG)
+            # hits after premature settling exit, re-enter mount settling to absorb the shockwave.
+            if len(confirmed_reps) == 0 and cur_envelope >= 355:
+                state = -1
+                pending_rep = None
+
             if x_streak >= x_latch_streak:
                 set_locked = True
                 departure_start = i - x_latch_streak
@@ -170,7 +176,7 @@ def simulate_with_trace(
                     dyn_rep_floor = max(82, min(95, int(0.60 * peak_avg)))
                 else:
                     dyn_rep_floor = 95
-                cur_rep_threshold = max(dyn_rep_floor, int(0.70 * peak_avg))
+                cur_rep_threshold = min(124, max(dyn_rep_floor, int(0.70 * peak_avg)))
                 dyn_reset_floor = max(45, min(55, int(0.55 * dyn_rep_floor)))
                 cur_reset_threshold = max(dyn_reset_floor, int(0.55 * cur_rep_threshold))
 
