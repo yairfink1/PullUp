@@ -23,6 +23,8 @@ def simulate_with_trace(
     envelopes: np.ndarray,
     x_accel: np.ndarray,
     config: Dict[str, Any],
+    y_accel: Optional[np.ndarray] = None,
+    z_accel: Optional[np.ndarray] = None,
 ) -> Tuple[
     List[int],
     List[int],
@@ -34,10 +36,11 @@ def simulate_with_trace(
     np.ndarray,
 ]:
     """
-    Simulates the detector with Mount Settling Guard & X-axis Bar Release Guard, recording:
+    Simulates the detector with Mount Settling Guard, X-axis Bar Release Guard,
+    and O(1) Transverse (Y, Z) Tilt Fusion, recording:
       - confirmed_reps: sample indices of confirmed reps
       - cancelled_reps: sample indices of reps cancelled by dismount/departure
-      - narrow_reps: sample indices of candidate peaks rejected due to narrow wave (< 0.45s)
+      - narrow_reps: sample indices of candidate peaks rejected due to narrow wave (< 0.45s) or insufficient tilt
       - mount_idx: sample index when user first enters sustained vertical bar hang (X in [-1300, -700] for >= 35 samples)
       - dismount_idx: sample index when user leaves the bar (X > -300 mG)
       - settle_idx: sample index when envelope drops below RESET_THRESHOLD after mount shockwave
@@ -83,6 +86,19 @@ def simulate_with_trace(
     set_locked = False
     n_samples = len(envelopes)
 
+    # O(1) circular buffers for 25-sample causal smoothing of Y and Z axes
+    tilt_win = 25
+    y_buf = [0] * tilt_win
+    z_buf = [0] * tilt_win
+    yz_idx = 0
+    y_sum = 0
+    z_sum = 0
+    wave_y_min = 0
+    wave_y_max = 0
+    wave_z_min = 0
+    wave_z_max = 0
+    has_yz = (y_accel is not None and z_accel is not None)
+
     rep_thresh_history = np.zeros(n_samples, dtype=np.int32)
     reset_thresh_history = np.zeros(n_samples, dtype=np.int32)
 
@@ -93,8 +109,22 @@ def simulate_with_trace(
         if set_locked:
             continue
 
-        cur_x = x_accel[i] if x_accel is not None else -1000
-        cur_envelope = envelopes[i]
+        cur_x = int(x_accel[i]) if x_accel is not None else -1000
+        cur_envelope = int(envelopes[i])
+
+        if has_yz:
+            cy = int(y_accel[i])
+            cz = int(z_accel[i])
+            y_sum += cy - y_buf[yz_idx]
+            z_sum += cz - z_buf[yz_idx]
+            y_buf[yz_idx] = cy
+            z_buf[yz_idx] = cz
+            yz_idx = (yz_idx + 1) % tilt_win
+            y_smooth = y_sum // tilt_win
+            z_smooth = z_sum // tilt_win
+        else:
+            y_smooth = 0
+            z_smooth = 0
 
         # 1. Mount detection & hang stabilization: X in [-1300, -700] mG for at least 35 samples (0.35s)
         if not has_hung:
@@ -129,10 +159,6 @@ def simulate_with_trace(
                 if pending_rep is not None:
                     cancelled_reps.append(pending_rep)
                     pending_rep = None
-                # For the last confirmed rep: Do NOT delete if it already successfully settled below
-                # reset_threshold (70 mG) AND satisfied min_wave_duration >= 45 while X was still <= -300 mG.
-                # Only discard a confirmed rep if interval between its confirmation and departure start is < 25
-                # AND its wave width was marginal (< 45 samples or not held in hang).
                 if confirmed_reps and confirmed_meta:
                     last_confirm_idx, last_wave_dur, last_all_hang = confirmed_meta[-1]
                     interval = departure_start - last_confirm_idx
@@ -145,7 +171,7 @@ def simulate_with_trace(
         samples_since_last += 1
         x_in_hang = (cur_x <= x_release_th)
 
-        # Track upward wave start
+        # Track upward wave start and transverse tilt range
         if state != -1:
             if cur_envelope >= cur_reset_threshold and prev_envelope < cur_reset_threshold:
                 wave_start = i
@@ -153,6 +179,16 @@ def simulate_with_trace(
             else:
                 if cur_envelope > current_wave_peak:
                     current_wave_peak = cur_envelope
+            if y_smooth < wave_y_min:
+                wave_y_min = y_smooth
+            if y_smooth > wave_y_max:
+                wave_y_max = y_smooth
+            if z_smooth < wave_z_min:
+                wave_z_min = z_smooth
+            if z_smooth > wave_z_max:
+                wave_z_max = z_smooth
+
+        wave_tilt_ptp = (wave_y_max - wave_y_min) + (wave_z_max - wave_z_min) if has_yz else 300
 
         def record_confirmed_rep(rep_idx: int, wave_dur: int, in_hang: bool):
             nonlocal cur_rep_threshold, cur_reset_threshold, peak_avg, debounce_cur
@@ -178,46 +214,60 @@ def simulate_with_trace(
         if state == -1:  # STATE_MOUNT_SETTLING
             if has_hung:
                 in_hang_time = i - hang_start
-                # Exit as soon as envelope drops below 70 mG OR hard timeout of 1.3s (130 samples) in hang
                 settled_below = (cur_envelope < 70)
                 timed_out = (in_hang_time >= 130)
                 if (settled_below or timed_out) and x_in_hang:
                     state = 0  # Transition to READY_TO_ARM
                     settle_idx = i
                     wave_start = i
-                    current_wave_peak = 0  # Explicitly reset mount shockwave peak
+                    current_wave_peak = 0
+                    wave_y_min = y_smooth
+                    wave_y_max = y_smooth
+                    wave_z_min = z_smooth
+                    wave_z_max = z_smooth
 
         elif state == 2:  # COOLDOWN
-            # Relative Peak-to-Trough clearance (drop >= 45% from peak) OR absolute reset threshold
             is_valley = (cur_envelope < cur_reset_threshold) or (pending_wave_peak > 0 and cur_envelope <= int(0.55 * pending_wave_peak))
             envelope_settled = (is_valley and samples_since_last >= debounce_cur)
             timeout_fallback = (timeout_samples > 0 and samples_since_last >= timeout_samples and cur_envelope < cur_rep_threshold)
 
             if pending_rep is not None:
+                dt_cand = (pending_rep - confirmed_reps[-1]) if confirmed_reps else 200
+                tilt_ok = (dt_cand >= 95) or (wave_tilt_ptp >= 220)
                 if is_valley:
                     wave_dur = i - wave_start
-                    if wave_dur >= min_wave_duration and x_in_hang:
+                    if wave_dur >= min_wave_duration and x_in_hang and tilt_ok:
                         all_hang = bool(np.all(x_accel[wave_start:i+1] <= x_release_th)) if x_accel is not None else True
                         record_confirmed_rep(pending_rep, wave_dur, all_hang)
                     else:
                         narrow_reps.append(pending_rep)
                     pending_rep = None
+                    wave_y_min = y_smooth
+                    wave_y_max = y_smooth
+                    wave_z_min = z_smooth
+                    wave_z_max = z_smooth
                 elif timeout_fallback:
                     in_hang_len = np.sum(x_accel[wave_start:i] <= x_release_th) if x_accel is not None else samples_since_last
-                    if x_in_hang:
+                    if x_in_hang and tilt_ok:
                         all_hang = bool(np.all(x_accel[wave_start:i+1] <= x_release_th)) if x_accel is not None else True
                         record_confirmed_rep(pending_rep, samples_since_last, all_hang)
-                    elif in_hang_len >= min_wave_duration and (pending_rep - wave_start) >= 20:
+                    elif in_hang_len >= min_wave_duration and (pending_rep - wave_start) >= 20 and tilt_ok:
                         record_confirmed_rep(pending_rep, in_hang_len, True)
                     else:
                         narrow_reps.append(pending_rep)
                     pending_rep = None
+                    wave_y_min = y_smooth
+                    wave_y_max = y_smooth
+                    wave_z_min = z_smooth
+                    wave_z_max = z_smooth
 
             if (envelope_settled or timeout_fallback):
                 state = 0  # READY_TO_ARM
 
         elif state == 0:  # READY_TO_ARM
-            if cur_envelope >= cur_rep_threshold and x_in_hang and samples_since_last >= debounce_cur:
+            long_gap = (samples_since_last >= 180) or (len(confirmed_reps) == 0 and (i - wave_start) >= 20 and (i - hang_start) >= 120)
+            tilt_assisted = (long_gap and cur_envelope >= 88 and wave_tilt_ptp >= 260 and y_smooth >= 180)
+            if (cur_envelope >= cur_rep_threshold or tilt_assisted) and x_in_hang and samples_since_last >= debounce_cur:
                 state = 1  # ARMED
 
         elif state == 1:  # ARMED
@@ -332,6 +382,8 @@ def simulate_pullup_detector(df: pd.DataFrame) -> tuple:
     )
 
     x = df["x"].values.astype(np.float64)
+    y = df["y"].values.astype(np.float64)
+    z = df["z"].values.astype(np.float64)
     (
         confirmed,
         cancelled,
@@ -341,7 +393,7 @@ def simulate_pullup_detector(df: pd.DataFrame) -> tuple:
         settle_idx,
         rep_th_hist,
         reset_th_hist,
-    ) = simulate_with_trace(envelopes, x, DETECTOR_CONFIG)
+    ) = simulate_with_trace(envelopes, x, DETECTOR_CONFIG, y, z)
 
     return (
         confirmed,
