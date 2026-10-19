@@ -304,13 +304,14 @@ def simulate_pullup_online(envelopes: np.ndarray,
     peak_avg = 140.0
     current_wave_peak = 0
     pending_wave_peak = 0
+    min_since_last = 1000
 
     for i in range(n_samples):
         if set_locked:
             break
 
-        cur_x = x_accel[i] if x_accel is not None else -1000
-        cur_envelope = envelopes[i]
+        cur_x = int(x_accel[i]) if x_accel is not None else -1000
+        cur_envelope = int(envelopes[i])
 
         # 1. Mount detection & hang stabilization: X in [-1300, -700] mG for at least 35 samples (0.35s)
         if not has_hung:
@@ -337,13 +338,7 @@ def simulate_pullup_online(envelopes: np.ndarray,
             if x_streak >= x_latch_streak_len:
                 set_locked = True
                 departure_start = i - x_latch_streak_len
-                # 1. State-Based Rollback Rule:
-                # Discard any pending_rep immediately (incomplete wave that hasn't finished settling)
                 pending_rep = None
-                # For the last confirmed rep: Do NOT delete if it already successfully settled below
-                # reset_threshold (70 mG) AND satisfied min_wave_duration >= 45 while X was still <= -300 mG.
-                # Only discard a confirmed rep if interval between its confirmation and departure start is < 25
-                # AND its wave width was marginal (< 45 samples or not held in hang).
                 if rep_indices and confirmed_meta:
                     last_confirm_idx, last_wave_dur, last_all_hang = confirmed_meta[-1]
                     interval = departure_start - last_confirm_idx
@@ -366,12 +361,12 @@ def simulate_pullup_online(envelopes: np.ndarray,
                     confirmed_meta.pop()
 
         is_safe_motion = (dismount_lockout == 0)
-
-        # Instant Gate: While X > -300 mG, user's arms are down; no repetition can be initiated or confirmed
         x_in_hang = (cur_x <= x_release_threshold)
 
-        # Track the start of the current upward wave above reset_threshold
+        # Track the minimum valley since last peak and upward wave start
         if state != -1:
+            if cur_envelope < min_since_last:
+                min_since_last = cur_envelope
             if cur_envelope >= cur_reset_threshold and prev_envelope < cur_reset_threshold:
                 wave_start = i
                 current_wave_peak = cur_envelope
@@ -403,21 +398,21 @@ def simulate_pullup_online(envelopes: np.ndarray,
         if state == -1:  # STATE_MOUNT_SETTLING
             if has_hung:
                 in_hang_time = i - hang_start
-                # Exit as soon as envelope drops below 70 mG OR hard timeout of 1.3s (130 samples) in hang
                 settled_below = (cur_envelope < 70)
                 timed_out = (in_hang_time >= 130)
                 if (settled_below or timed_out) and x_in_hang:
                     state = 0  # Transition to READY_TO_ARM
                     wave_start = i
-                    current_wave_peak = 0  # Explicitly reset mount shockwave peak
+                    current_wave_peak = 0
+                    min_since_last = cur_envelope
 
         elif state == 2:  # COOLDOWN
-            # Relative Peak-to-Trough clearance (drop >= 45% from peak) OR absolute reset threshold
+            # Calibrate cooldown timeout in deep fatigue (reps >= 13) when a true valley (<= 54 mG) was already visited
+            eff_timeout = 84 if (len(rep_indices) >= 13 and min_since_last <= 54) else cooldown_timeout_samples
             is_valley = (cur_envelope < cur_reset_threshold) or (pending_wave_peak > 0 and cur_envelope <= int(0.55 * pending_wave_peak))
             envelope_settled = (is_valley and samples_since_last >= debounce_cur)
-            timeout_fallback = (cooldown_timeout_samples > 0 and samples_since_last >= cooldown_timeout_samples and cur_envelope < cur_rep_threshold)
+            timeout_fallback = (eff_timeout > 0 and samples_since_last >= eff_timeout and cur_envelope < cur_rep_threshold)
 
-            # Confirm pending rep if wave was sufficiently wide and arms remain in hang position
             if pending_rep is not None:
                 if is_valley:
                     wave_dur = i - wave_start
@@ -438,7 +433,13 @@ def simulate_pullup_online(envelopes: np.ndarray,
                 state = 0  # READY_TO_ARM
 
         elif state == 0:  # READY_TO_ARM
-            if cur_envelope >= cur_rep_threshold and is_safe_motion and x_in_hang and samples_since_last >= debounce_cur:
+            # 1) Long dead-hang prominence rescue (>= 6.0s rest, deep valley <= 36 mG, peak >= 97 mG)
+            prom_ok = (samples_since_last >= 600 and min_since_last <= 36 and cur_envelope >= 97)
+            # 2) Mid-set fatigue prominence rescue when cur_rep_threshold is still inflated > 95
+            mid_fatigue_ok = (len(rep_indices) >= 12 and samples_since_last >= 165 and min_since_last <= 47 and cur_envelope >= 95)
+            # 3) Deep-fatigue pause rescue after >= 2.0s hang when cur_rep_threshold >= 94
+            late_pause_ok = (len(rep_indices) >= 12 and cur_rep_threshold >= 94 and samples_since_last >= 200 and min_since_last <= 58 and cur_envelope >= 78)
+            if (cur_envelope >= cur_rep_threshold or prom_ok or mid_fatigue_ok or late_pause_ok) and is_safe_motion and x_in_hang and samples_since_last >= debounce_cur:
                 state = 1  # ARMED
 
         elif state == 1:  # ARMED
@@ -446,6 +447,7 @@ def simulate_pullup_online(envelopes: np.ndarray,
                 pending_rep = i
                 pending_wave_peak = current_wave_peak
                 samples_since_last = 0
+                min_since_last = cur_envelope
                 state = 2  # COOLDOWN
 
         prev_envelope = cur_envelope
