@@ -28,6 +28,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     // --- Page 0 (Quick Set) Workout Engine ---
     private var _quickDetector       as PullUpDetector;
     private var _quickIsRecording    as Boolean = false;
+    private var _quickIsFinalizing   as Boolean = false;
+    private var _quickFinalizeTimer  as Timer.Timer?;
     private var _quickUiTimer        as Timer.Timer?;
     private var _quickSeconds        as Number = 0;
     private var _quickSampleRate     as Number = 100;
@@ -47,6 +49,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     private var _multiPullReps       as Number = 0;
     private var _multiChinReps       as Number = 0;
     private var _multiIsRecording    as Boolean = false;
+    private var _multiIsFinalizing   as Boolean = false;
+    private var _multiFinalizeTimer  as Timer.Timer?;
     private var _multiHapticPending  as Boolean = false;
     private var _multiUiTimer        as Timer.Timer?;
     private var _multiSeconds        as Number = 0;
@@ -74,7 +78,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
     // --- Touch Dragging (Real-time finger tracking) ---
     function onDrag(dragEvent as WatchUi.DragEvent) as Boolean {
-        if (_quickIsRecording || _multiIsRecording) {
+        if (_quickIsRecording || _multiIsRecording || _quickIsFinalizing || _multiIsFinalizing) {
             return true;
         }
 
@@ -120,7 +124,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
     // Quick swipe / flick support
     function onFlick(flickEvent as WatchUi.FlickEvent) as Boolean {
-        if (_quickIsRecording || _multiIsRecording) {
+        if (_quickIsRecording || _multiIsRecording || _quickIsFinalizing || _multiIsFinalizing) {
             return true;
         }
 
@@ -193,12 +197,12 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
             return onSelect();
         } else if (key == WatchUi.KEY_DOWN) {
-            if (!_quickIsRecording && !_multiIsRecording) {
+            if (!_quickIsRecording && !_multiIsRecording && !_quickIsFinalizing && !_multiIsFinalizing) {
                 return onNextPage();
             }
             return true;
         } else if (key == WatchUi.KEY_UP) {
-            if (!_quickIsRecording && !_multiIsRecording) {
+            if (!_quickIsRecording && !_multiIsRecording && !_quickIsFinalizing && !_multiIsFinalizing) {
                 return onPreviousPage();
             }
             return true;
@@ -207,7 +211,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     function onNextPage() as Boolean {
-        if (_quickIsRecording || _multiIsRecording) {
+        if (_quickIsRecording || _multiIsRecording || _quickIsFinalizing || _multiIsFinalizing) {
             return true;
         }
         var page = _view.getActivePageIndex();
@@ -219,7 +223,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     function onPreviousPage() as Boolean {
-        if (_quickIsRecording || _multiIsRecording) {
+        if (_quickIsRecording || _multiIsRecording || _quickIsFinalizing || _multiIsFinalizing) {
             return true;
         }
         var page = _view.getActivePageIndex();
@@ -232,6 +236,9 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
     // --- Action Selection (START / SELECT) ---
     function onSelect() as Boolean {
+        if (_quickIsFinalizing || _multiIsFinalizing) {
+            return true;
+        }
         var page = _view.getActivePageIndex();
 
         if (page == 0) {
@@ -306,7 +313,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     private function _stopQuickSet() as Void {
-        _quickIsRecording = false;
+        _quickIsRecording  = false;
+        _quickIsFinalizing = true;
 
         if (_quickUiTimer != null) {
             _quickUiTimer.stop();
@@ -314,8 +322,29 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         }
 
         Sensor.unregisterSensorDataListener();
-        _quickDetector.finalizeSet();
+        _view.setQuickStatus("ANALYZING...");
+        WatchUi.requestUpdate();
 
+        _quickDetector.beginFinalize();
+        _quickFinalizeTimer = new Timer.Timer();
+        _quickFinalizeTimer.start(method(:onQuickFinalizeTick), 50, true);
+    }
+
+    public function onQuickFinalizeTick() as Void {
+        if (!_quickIsFinalizing) {
+            return;
+        }
+        if (_quickDetector.stepFinalize()) {
+            if (_quickFinalizeTimer != null) {
+                _quickFinalizeTimer.stop();
+                _quickFinalizeTimer = null;
+            }
+            _quickIsFinalizing = false;
+            _finishStopQuickSet();
+        }
+    }
+
+    private function _finishStopQuickSet() as Void {
         var detectedReps = _quickDetector.getRepCount();
         var exName       = _quickDetector.getExerciseName();
         var isChin       = (_quickDetector.getExerciseType() == EXERCISE_CHIN_UP);
@@ -351,6 +380,11 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
             _quickChinRepsField,
             _quickLapExField
         );
+        _quickTotalRepsField = null;
+        _quickLapRepsField   = null;
+        _quickPullRepsField  = null;
+        _quickChinRepsField  = null;
+        _quickLapExField     = null;
 
         WatchUi.pushView(editView, editDelegate, WatchUi.SLIDE_UP);
     }
@@ -386,7 +420,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     public function onQuickSensorData(sensorData as Sensor.SensorData) as Void {
-        if (!_quickIsRecording) { return; }
+        if (!_quickIsRecording || _quickDetector.isSetLocked()) { return; }
 
         try {
             var accelData = sensorData.accelerometerData;
@@ -403,8 +437,11 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
             var repChanged = false;
             for (var i = 0; i < n; i++) {
-                if (xs[i] != null && ys[i] != null && zs[i] != null) {
-                    var res = _quickDetector.processSample(xs[i].toNumber(), ys[i].toNumber(), zs[i].toNumber());
+                var xv = xs[i];
+                var yv = ys[i];
+                var zv = zs[i];
+                if (xv != null && yv != null && zv != null) {
+                    var res = _quickDetector.processSample(xv.toNumber(), yv.toNumber(), zv.toNumber());
                     if (res == 1) {
                         _quickHapticPending = true;
                         repChanged = true;
@@ -419,7 +456,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
                 _triggerHaptic();
             }
 
-            if (repChanged || _quickDetector.isSetLocked()) {
+            var justLocked = _quickDetector.isSetLocked();
+            if (repChanged || justLocked) {
                 _updateQuickUi();
             }
         } catch (e) {
@@ -480,7 +518,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     private function _stopMultiSet() as Void {
-        _multiIsRecording = false;
+        _multiIsRecording  = false;
+        _multiIsFinalizing = true;
 
         if (_multiUiTimer != null) {
             _multiUiTimer.stop();
@@ -488,8 +527,29 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         }
 
         Sensor.unregisterSensorDataListener();
-        _multiDetector.finalizeSet();
+        _view.setMultiSampleText("ANALYZING...");
+        WatchUi.requestUpdate();
 
+        _multiDetector.beginFinalize();
+        _multiFinalizeTimer = new Timer.Timer();
+        _multiFinalizeTimer.start(method(:onMultiFinalizeTick), 50, true);
+    }
+
+    public function onMultiFinalizeTick() as Void {
+        if (!_multiIsFinalizing) {
+            return;
+        }
+        if (_multiDetector.stepFinalize()) {
+            if (_multiFinalizeTimer != null) {
+                _multiFinalizeTimer.stop();
+                _multiFinalizeTimer = null;
+            }
+            _multiIsFinalizing = false;
+            _finishStopMultiSet();
+        }
+    }
+
+    private function _finishStopMultiSet() as Void {
         var detectedReps = _multiDetector.getRepCount();
         var exName       = _multiDetector.getExerciseName();
         _view.setMultiRecording(false);
@@ -677,7 +737,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     public function onMultiSensorData(sensorData as Sensor.SensorData) as Void {
-        if (!_multiIsRecording) { return; }
+        if (!_multiIsRecording || _multiDetector.isSetLocked()) { return; }
 
         try {
             var accelData = sensorData.accelerometerData;
@@ -694,8 +754,11 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
             var repChanged = false;
             for (var i = 0; i < n; i++) {
-                if (xs[i] != null && ys[i] != null && zs[i] != null) {
-                    var res = _multiDetector.processSample(xs[i].toNumber(), ys[i].toNumber(), zs[i].toNumber());
+                var xv = xs[i];
+                var yv = ys[i];
+                var zv = zs[i];
+                if (xv != null && yv != null && zv != null) {
+                    var res = _multiDetector.processSample(xv.toNumber(), yv.toNumber(), zv.toNumber());
                     if (res == 1) {
                         _multiHapticPending = true;
                         repChanged = true;
@@ -710,7 +773,8 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
                 _triggerHaptic();
             }
 
-            if (repChanged || _multiDetector.isSetLocked()) {
+            var justLocked = _multiDetector.isSetLocked();
+            if (repChanged || justLocked) {
                 _updateMultiRecordingView();
             }
         } catch (e) {

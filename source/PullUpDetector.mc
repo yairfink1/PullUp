@@ -61,8 +61,9 @@ class PullUpDetector {
 
     // Candidate 14 streaming post-set consensus constants.
     private const ZP_WIN                  as Number = 35;
-    private const HIST_LEN                as Number = 160;
-    private const MAX_EXTREMA             as Number = 220;
+    private const HIST_LEN                as Number = 256;
+    private const HIST_MASK               as Number = 255;
+    private const MAX_EXTREMA             as Number = 320;
     private const MAX_BASE_REPS           as Number = 64;
 
     // Sample rate scaling.
@@ -176,10 +177,12 @@ class PullUpDetector {
     private var _extMaxX60         as Array<Number>;
     private var _extMaxEnv35       as Array<Number>;
     private var _extCount          as Number = 0;
+    private var _extLastGIdx       as Number = -1000;
 
     private var _baseReps          as Array<Number>;
     private var _baseMaxEnv        as Array<Number>;
     private var _baseCount         as Number = 0;
+    private var _lastBaseRepIdx    as Number = -1000;
 
     private var _cMountStreak      as Number = 0;
     private var _cHasHung          as Boolean = false;
@@ -211,6 +214,26 @@ class PullUpDetector {
     private var _prevZpVal         as Number = 0;
     private var _currZpVal         as Number = 0;
     private var _currZpStartOff    as Number = 0;
+
+    // Phased post-set consensus scratch state (cleared after finalization).
+    private var _finPhase          as Number = 0;
+    private var _finBaseReps       as Array<Number>?;
+    private var _finBaseEnvs       as Array<Number>?;
+    private var _finNBase          as Number = 0;
+    private var _finL              as Number = 0;
+    private var _finSIdx           as Number = 0;
+    private var _finSign           as Number = -1;
+    private var _finCandK          as Array<Number>?;
+    private var _finCandProm       as Array<Number>?;
+    private var _finOrder          as Array<Number>?;
+    private var _finCandCount      as Number = 0;
+    private var _finPostReps       as Array<Number>?;
+    private var _finPostExtK       as Array<Number>?;
+    private var _finNPost          as Number = 0;
+    private var _finConfirmedReps  as Array<Number>?;
+    private var _finNConfirmed     as Number = 0;
+    private var _finMedCadence     as Float  = 140.0;
+    private var _finDepSample      as Number = 0;
 
     function initialize() {
         _diffBuf     = new Array<Number>[WINDOW_SIZE];
@@ -384,10 +407,32 @@ class PullUpDetector {
         _cDepSample    = -1;
         _cDepStreak    = 0;
         _cFlushed      = false;
-        _consensusDone = false;
-        _baseCount     = 0;
+        _consensusDone  = false;
+        _baseCount      = 0;
+        _lastBaseRepIdx = -1000;
+        _clearFinalizeState();
 
         _resetYStream(0);
+    }
+
+    private function _clearFinalizeState() as Void {
+        _finBaseReps  = null;
+        _finBaseEnvs  = null;
+        _finNBase     = 0;
+        _finL         = 0;
+        _finSIdx      = 0;
+        _finSign      = -1;
+        _finCandK     = null;
+        _finCandProm  = null;
+        _finOrder     = null;
+        _finCandCount = 0;
+        _finPostReps      = null;
+        _finPostExtK      = null;
+        _finNPost         = 0;
+        _finConfirmedReps = null;
+        _finNConfirmed    = 0;
+        _finMedCadence    = 140.0;
+        _finDepSample     = 0;
     }
 
     private function _resetYStream(startIdx as Number) as Void {
@@ -404,6 +449,7 @@ class PullUpDetector {
         _cntY160        = 0;
         _cntY210        = 0;
         _extCount       = 0;
+        _extLastGIdx    = -1000;
         _hasPrevZpVal   = false;
         _prevZpVal      = 0;
         _currZpVal      = 0;
@@ -417,21 +463,10 @@ class PullUpDetector {
     }
 
     private function _getX(idx as Number) as Number {
+        if (_sampleCount <= 0) { return 0; }
         if (idx < 0) { idx = 0; }
         if (idx >= _sampleCount) { idx = _sampleCount - 1; }
-        return _xHist[idx % HIST_LEN];
-    }
-
-    private function _getMaxX(startIdx as Number, endIdx as Number) as Number {
-        if (startIdx < 0) { startIdx = 0; }
-        if (endIdx > _sampleCount) { endIdx = _sampleCount; }
-        if (startIdx >= endIdx) { return _getX(startIdx); }
-        var mx = -999999;
-        for (var k = startIdx; k < endIdx; k++) {
-            var v = _xHist[k % HIST_LEN];
-            if (v > mx) { mx = v; }
-        }
-        return mx;
+        return _xHist[idx & HIST_MASK];
     }
 
     private function _getMaxEnv(startIdx as Number, endIdx as Number) as Number {
@@ -440,7 +475,7 @@ class PullUpDetector {
         if (startIdx >= endIdx) { return 0; }
         var mx = 0;
         for (var k = startIdx; k < endIdx; k++) {
-            var v = _envHist[k % HIST_LEN];
+            var v = _envHist[k & HIST_MASK];
             if (v > mx) { mx = v; }
         }
         return mx;
@@ -451,12 +486,36 @@ class PullUpDetector {
             return;
         }
         var gIdx = _yStreamStart + offset;
+        var sIdx = (gIdx < 0) ? 0 : gIdx;
+        var e60  = gIdx + 60;
+        if (e60 > _sampleCount) { e60 = _sampleCount; }
+        var e35  = gIdx + 35;
+
+        // Compute +35 and +60 forward X maxima in a single pass.
+        var mx35 = -999999;
+        var mx60 = -999999;
+        if (sIdx < e60) {
+            for (var k = sIdx; k < e60; k++) {
+                var vx = _xHist[k & HIST_MASK];
+                if (vx > mx60) { mx60 = vx; }
+                if (k < e35 && vx > mx35) { mx35 = vx; }
+            }
+            if (sIdx >= e35) {
+                mx35 = _getX(sIdx);
+            }
+        } else {
+            var fb = _getX(sIdx);
+            mx35 = fb;
+            mx60 = fb;
+        }
+
         _extOffsets[_extCount]  = offset;
         _extVals[_extCount]     = val1225;
         _extXAt[_extCount]      = _getX(gIdx);
-        _extMaxX35[_extCount]   = _getMaxX(gIdx, gIdx + 35);
-        _extMaxX60[_extCount]   = _getMaxX(gIdx, gIdx + 60);
+        _extMaxX35[_extCount]   = mx35;
+        _extMaxX60[_extCount]   = mx60;
         _extMaxEnv35[_extCount] = _getMaxEnv(gIdx - 35, gIdx + 35);
+        _extLastGIdx            = gIdx;
         _extCount++;
     }
 
@@ -493,7 +552,8 @@ class PullUpDetector {
 
         _zpSum1          += yVal - _zpBuf1[_zpIdx1];
         _zpBuf1[_zpIdx1]  = yVal;
-        _zpIdx1           = (_zpIdx1 + 1) % ZP_WIN;
+        _zpIdx1++;
+        if (_zpIdx1 == ZP_WIN) { _zpIdx1 = 0; }
 
         var u = _zpUStep;
         _zpUStep++;
@@ -502,7 +562,8 @@ class PullUpDetector {
             var v2 = (isRealHangSample || p < _yFedCount) ? _zpSum1 : 0;
             _zpSum2          += v2 - _zpBuf2[_zpIdx2];
             _zpBuf2[_zpIdx2]  = v2;
-            _zpIdx2           = (_zpIdx2 + 1) % ZP_WIN;
+            _zpIdx2++;
+            if (_zpIdx2 == ZP_WIN) { _zpIdx2 = 0; }
             if (p >= 17) {
                 var q = p - 17;
                 _onZpOutput(q, _zpSum2);
@@ -536,32 +597,36 @@ class PullUpDetector {
             }
         }
 
-        _xHist[i % HIST_LEN]   = x;
-        _envHist[i % HIST_LEN] = env;
+        _xHist[i & HIST_MASK]   = x;
+        _envHist[i & HIST_MASK] = env;
 
         // Update recent extrema whose +35 / +60 post-windows are still completing.
-        for (var idx = _extCount - 1; idx >= 0; idx--) {
-            var gIdx = _yStreamStart + _extOffsets[idx];
-            if ((i - gIdx) > 65) {
-                break;
-            }
-            if (i < (gIdx + 35)) {
-                if (x > _extMaxX35[idx]) { _extMaxX35[idx] = x; }
-                if (env > _extMaxEnv35[idx]) { _extMaxEnv35[idx] = env; }
-            }
-            if (i < (gIdx + 60)) {
-                if (x > _extMaxX60[idx]) { _extMaxX60[idx] = x; }
+        if (_extCount > 0 && (i - _extLastGIdx) <= 65) {
+            for (var idx = _extCount - 1; idx >= 0; idx--) {
+                var gIdx = _yStreamStart + _extOffsets[idx];
+                if ((i - gIdx) > 65) {
+                    break;
+                }
+                if (i < (gIdx + 35)) {
+                    if (x > _extMaxX35[idx]) { _extMaxX35[idx] = x; }
+                    if (env > _extMaxEnv35[idx]) { _extMaxEnv35[idx] = env; }
+                }
+                if (i < (gIdx + 60)) {
+                    if (x > _extMaxX60[idx]) { _extMaxX60[idx] = x; }
+                }
             }
         }
 
         // Update recent base_reps max_env[-35..+35].
-        for (var r = _baseCount - 1; r >= 0; r--) {
-            var bIdx = _baseReps[r];
-            if ((i - bIdx) > 40) {
-                break;
-            }
-            if (i < (bIdx + 35) && env > _baseMaxEnv[r]) {
-                _baseMaxEnv[r] = env;
+        if (_baseCount > 0 && (i - _lastBaseRepIdx) <= 40) {
+            for (var r = _baseCount - 1; r >= 0; r--) {
+                var bIdx = _baseReps[r];
+                if ((i - bIdx) > 40) {
+                    break;
+                }
+                if (i < (bIdx + 35) && env > _baseMaxEnv[r]) {
+                    _baseMaxEnv[r] = env;
+                }
             }
         }
 
@@ -609,19 +674,21 @@ class PullUpDetector {
                     var oldestY = _yDelay[_yDelayIdx];
                     _pushZpSample(oldestY, true);
                 }
-                _flushZeros();
+                // Defer _flushZeros() to finalizeSet() to keep sensor callbacks well within watchdog limits.
             }
         }
 
         if (_cHasHung && _cDismountIdx < 0 && i >= _cSettleIdx) {
             if (_yDelayCount < ZP_WIN) {
                 _yDelay[_yDelayIdx] = y;
-                _yDelayIdx          = (_yDelayIdx + 1) % ZP_WIN;
+                _yDelayIdx++;
+                if (_yDelayIdx == ZP_WIN) { _yDelayIdx = 0; }
                 _yDelayCount++;
             } else {
                 var oldestY         = _yDelay[_yDelayIdx];
                 _yDelay[_yDelayIdx] = y;
-                _yDelayIdx          = (_yDelayIdx + 1) % ZP_WIN;
+                _yDelayIdx++;
+                if (_yDelayIdx == ZP_WIN) { _yDelayIdx = 0; }
                 _pushZpSample(oldestY, true);
             }
         }
@@ -631,6 +698,7 @@ class PullUpDetector {
         if (_baseCount < MAX_BASE_REPS) {
             _baseReps[_baseCount]   = repIdx;
             _baseMaxEnv[_baseCount] = _getMaxEnv(repIdx - 35, repIdx + 35);
+            _lastBaseRepIdx         = repIdx;
             _baseCount++;
         }
     }
@@ -638,6 +706,7 @@ class PullUpDetector {
     private function _popBaseRep() as Void {
         if (_baseCount > 0) {
             _baseCount--;
+            _lastBaseRepIdx = (_baseCount > 0) ? _baseReps[_baseCount - 1] : -1000;
         }
     }
 
@@ -661,7 +730,8 @@ class PullUpDetector {
         _zSum        += z - _zBuf[_yzIdx];
         _yBuf[_yzIdx] = y;
         _zBuf[_yzIdx] = z;
-        _yzIdx        = (_yzIdx + 1) % TILT_WINDOW_SIZE;
+        _yzIdx++;
+        if (_yzIdx == TILT_WINDOW_SIZE) { _yzIdx = 0; }
         var ySmooth   = _ySum / TILT_WINDOW_SIZE;
         var zSmooth   = _zSum / TILT_WINDOW_SIZE;
 
@@ -669,7 +739,7 @@ class PullUpDetector {
         // Candidate 14's streaming tracker receives the current sample's envelope even
         // on the exact bar-release lock sample.
         var sqSum = x * x + y * y + z * z;
-        var mag   = Math.sqrt(sqSum.toFloat()).toNumber();
+        var mag   = (sqSum >= 0) ? Math.sqrt(sqSum.toFloat()).toNumber() : 32767;
 
         var diff = mag - _prevMag;
         if (diff < 0) { diff = -diff; }
@@ -678,7 +748,8 @@ class PullUpDetector {
         _bufSum          -= _diffBuf[_bufIdx];
         _diffBuf[_bufIdx] = diff;
         _bufSum          += diff;
-        _bufIdx           = (_bufIdx + 1) % WINDOW_SIZE;
+        _bufIdx++;
+        if (_bufIdx == WINDOW_SIZE) { _bufIdx = 0; }
         var curEnvelope   = _bufSum / WINDOW_SIZE;
 
         // Advance Candidate 14 streaming state for sample curSampleIdx.
@@ -783,7 +854,7 @@ class PullUpDetector {
             if (ySmooth >= 140) {
                 _hangYHighSamples++;
             }
-            if (_hangYSamples >= 50) {
+            if (_hangYSamples >= 50 && (_hangYSamples % 25) == 0) {
                 _updateExerciseClassification();
             }
         }
@@ -954,22 +1025,131 @@ class PullUpDetector {
         return eventResult;
     }
 
-    // Finalizes the set if the user manually stops recording before bar release lock.
-    public function finalizeSet() as Void {
+    // Begins phased post-set consensus so callers can run each phase in its own timer tick
+    // without exceeding Connect IQ's per-callback watchdog instruction limit.
+    public function beginFinalize() as Void {
         if (_consensusDone) {
+            _finPhase = 4;
             return;
         }
-        // End-of-session guard for sets stopped while still on the bar.
-        if (!_isSetLocked && _hasHung && _xStreak > 0 && _repCount > 0 && _lastConfirmedSample >= 0) {
-            var departureStart = _sampleCount - _xStreak;
-            if ((departureStart - _lastConfirmedSample) < _cancelPriorWindow &&
-                (_lastConfirmedWaveDur < _minWaveDuration || !_lastConfirmedAllHang)) {
-                _repCount--;
-                _popBaseRep();
-                _lastConfirmedSample = -1;
-            }
+        _clearFinalizeState();
+        _finPhase = 0;
+    }
+
+    // Executes one phase of post-set consensus; returns true once finalization is complete.
+    public function stepFinalize() as Boolean {
+        if (_consensusDone || _finPhase >= 4) {
+            return true;
         }
-        _runPostSetConsensus();
+
+        if (_finPhase == 0) {
+            // Phase 0: end-of-session rollback guard, flush zero-phase stream, and prepare base reps.
+            if (!_isSetLocked && _hasHung && _xStreak > 0 && _repCount > 0 && _lastConfirmedSample >= 0) {
+                var departureStart = _sampleCount - _xStreak;
+                if ((departureStart - _lastConfirmedSample) < _cancelPriorWindow &&
+                    (_lastConfirmedWaveDur < _minWaveDuration || !_lastConfirmedAllHang)) {
+                    _repCount--;
+                    _popBaseRep();
+                    _lastConfirmedSample = -1;
+                }
+            }
+            _updateExerciseClassification();
+
+            var i = 0;
+            var j = 0;
+            if (_cHasHung && _cDismountIdx < 0) {
+                var startPos = (_yDelayIdx - _yDelayCount + ZP_WIN) % ZP_WIN;
+                for (i = 0; i < _yDelayCount; i++) {
+                    _pushZpSample(_yDelay[(startPos + i) % ZP_WIN], true);
+                }
+                _yDelayCount = 0;
+            }
+            _flushZeros();
+
+            var baseReps = new Array<Number>[MAX_BASE_REPS];
+            var baseEnvs = new Array<Number>[MAX_BASE_REPS];
+            var nBase    = _baseCount;
+            for (i = 0; i < nBase; i++) {
+                baseReps[i] = _baseReps[i];
+                baseEnvs[i] = _baseMaxEnv[i];
+            }
+
+            // Pre-pass: Remove obvious internal double-trigger in short sets (nBase < 7).
+            if (nBase >= 3 && nBase < 7) {
+                var medC = _calcSortedCadence(baseReps, nBase);
+                for (i = 1; i < (nBase - 1); i++) {
+                    if ((baseReps[i] - baseReps[i - 1]).toFloat() < (0.85 * medC) &&
+                        (baseReps[i + 1] - baseReps[i]).toFloat() < (0.85 * medC)) {
+                        var minPN = (baseEnvs[i - 1] < baseEnvs[i + 1]) ? baseEnvs[i - 1] : baseEnvs[i + 1];
+                        if (baseEnvs[i] <= minPN) {
+                            for (j = i; j < (nBase - 1); j++) {
+                                baseReps[j] = baseReps[j + 1];
+                                baseEnvs[j] = baseEnvs[j + 1];
+                            }
+                            nBase--;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            var L      = _yFedCount;
+            var sIdx   = _cHasHung ? _cSettleIdx : 0;
+            var isChin = ((_cntY160 * 100 > 15 * L && _cntYM20 * 100 > 50 * L) || (_cntY210 * 100 > 15 * L));
+
+            _finBaseReps = baseReps;
+            _finBaseEnvs = baseEnvs;
+            _finNBase    = nBase;
+            _finL        = L;
+            _finSIdx     = sIdx;
+            _finSign     = isChin ? 1 : -1;
+            _finPhase    = 1;
+            return false;
+        }
+
+        if (_finPhase == 1) {
+            // Phase 1: single O(m) prominence extraction + single Shell sort.
+            if (_finL >= 60) {
+                _preparePeakProminences(_finSign, 30 * 1225);
+            }
+            _finPhase = 2;
+            return false;
+        }
+
+        if (_finPhase == 2) {
+            // Phase 2: Stage 2 peak filtering and Steps 2-6 consensus reconciliation.
+            var postReps = new Array<Number>[MAX_BASE_REPS];
+            var postExtK = new Array<Number>[MAX_BASE_REPS];
+            _finNPost    = _extractStage2Peaks(_finL, _finSIdx, postReps, postExtK);
+            _finPostReps = postReps;
+            _finPostExtK = postExtK;
+
+            _runConsensusStep2To6();
+            _finPhase = 3;
+            return false;
+        }
+
+        // Phase 3: Step 7 cadence-anomaly gap rescue and finalization.
+        var confirmedReps = _finConfirmedReps;
+        var nConfirmed    = _finNConfirmed;
+        if (confirmedReps != null) {
+            nConfirmed = _runStep7GapRescue(_finL, _finSIdx, _finNBase, _finNPost, _finMedCadence,
+                                            _finDepSample, confirmedReps, nConfirmed);
+        }
+        _repCount      = nConfirmed;
+        _consensusDone = true;
+        _finPhase      = 4;
+        System.println("PullUpDetector: Post-set consensus finalized -> " + _repCount
+                       + " reps (base=" + _finNBase + ", postY=" + _finNPost + ")");
+        _clearFinalizeState();
+        return true;
+    }
+
+    // Synchronous finalization convenience wrapper (used by offline/legacy callers).
+    public function finalizeSet() as Void {
+        beginFinalize();
+        while (!stepFinalize()) {
+        }
     }
 
     // Updates Pull-Up vs Chin-Up classification using clean vertical-hang Y baseline
@@ -1096,43 +1276,76 @@ class PullUpDetector {
         return _medianFloat(ivs, count - 1);
     }
 
-    // Finds local extrema peaks with topographic prominence >= minProm1225 and greedy spacing >= minSpacing.
-    // Populates outK and outProm and returns the number of kept peaks.
-    private function _findPeaksExtrema(sign as Number, minSpacing as Number, minProm1225 as Number,
-                                       outK as Array<Number>, outProm as Array<Number>) as Number {
+    // Computes exact O(m) monotonic-stack prominences and O(nP log nP) descending height order
+    // once per set so Stage 2 and Step 7 can reuse them without recomputing stacks or sorting.
+    private function _preparePeakProminences(sign as Number, minBaseProm1225 as Number) as Void {
+        _finCandK     = null;
+        _finCandProm  = null;
+        _finOrder     = null;
+        _finCandCount = 0;
+
         var m = _extCount;
         if (m < 3) {
-            return 0;
+            return;
+        }
+
+        var sv       = new Array<Number>[m];
+        var leftMin  = new Array<Number>[m];
+        var rightMin = new Array<Number>[m];
+        var stVal    = new Array<Number>[m];
+        var stMin    = new Array<Number>[m];
+        var k        = 0;
+        var j        = 0;
+
+        for (k = 0; k < m; k++) {
+            sv[k] = sign * _extVals[k];
+        }
+
+        // Exact O(m) left prominence valley minimum via monotonic stack.
+        var sp = 0;
+        for (k = 0; k < m; k++) {
+            var v    = sv[k];
+            var rmin = v;
+            while (sp > 0 && stVal[sp - 1] <= v) {
+                if (stMin[sp - 1] < rmin) {
+                    rmin = stMin[sp - 1];
+                }
+                sp--;
+            }
+            leftMin[k] = rmin;
+            stVal[sp]  = v;
+            stMin[sp]  = rmin;
+            sp++;
+        }
+
+        // Exact O(m) right prominence valley minimum via monotonic stack.
+        sp = 0;
+        for (k = m - 1; k >= 0; k--) {
+            var v2    = sv[k];
+            var rmin2 = v2;
+            while (sp > 0 && stVal[sp - 1] <= v2) {
+                if (stMin[sp - 1] < rmin2) {
+                    rmin2 = stMin[sp - 1];
+                }
+                sp--;
+            }
+            rightMin[k] = rmin2;
+            stVal[sp]   = v2;
+            stMin[sp]   = rmin2;
+            sp++;
         }
 
         var candK    = new Array<Number>[m];
         var candProm = new Array<Number>[m];
         var candSig  = new Array<Number>[m];
         var nP       = 0;
-        var k        = 0;
-        var j        = 0;
 
         for (k = 1; k < (m - 1); k++) {
-            var pkVal = sign * _extVals[k];
-            if (pkVal > (sign * _extVals[k - 1]) && pkVal > (sign * _extVals[k + 1])) {
-                var leftMin = pkVal;
-                var minJ = k - 35;
-                if (minJ < 0) { minJ = 0; }
-                for (j = k - 1; j >= minJ; j--) {
-                    var sj = sign * _extVals[j];
-                    if (sj > pkVal) { break; }
-                    if (sj < leftMin) { leftMin = sj; }
-                }
-                var rightMin = pkVal;
-                var maxJ = k + 35;
-                if (maxJ >= m) { maxJ = m - 1; }
-                for (j = k + 1; j <= maxJ; j++) {
-                    var sj2 = sign * _extVals[j];
-                    if (sj2 > pkVal) { break; }
-                    if (sj2 < rightMin) { rightMin = sj2; }
-                }
-                var prom = pkVal - ((leftMin > rightMin) ? leftMin : rightMin);
-                if (prom >= minProm1225) {
+            var pkVal = sv[k];
+            if (pkVal > sv[k - 1] && pkVal > sv[k + 1]) {
+                var base = (leftMin[k] > rightMin[k]) ? leftMin[k] : rightMin[k];
+                var prom = pkVal - base;
+                if (prom >= minBaseProm1225) {
                     candK[nP]    = k;
                     candProm[nP] = prom;
                     candSig[nP]  = pkVal;
@@ -1142,41 +1355,78 @@ class PullUpDetector {
         }
 
         if (nP == 0) {
+            return;
+        }
+
+        // Sort candidate indices by peak height descending (deterministic tie-break by ascending index).
+        var order = new Array<Number>[nP];
+        for (k = 0; k < nP; k++) {
+            order[k] = k;
+        }
+        var gap = nP / 2;
+        while (gap > 0) {
+            for (k = gap; k < nP; k++) {
+                var keyIdx = order[k];
+                var keySig = candSig[keyIdx];
+                j          = k - gap;
+                while (j >= 0) {
+                    var oj = order[j];
+                    var sj = candSig[oj];
+                    if (sj < keySig || (sj == keySig && oj > keyIdx)) {
+                        order[j + gap] = oj;
+                        j -= gap;
+                    } else {
+                        break;
+                    }
+                }
+                order[j + gap] = keyIdx;
+            }
+            gap = gap / 2;
+        }
+
+        _finCandK     = candK;
+        _finCandProm  = candProm;
+        _finOrder     = order;
+        _finCandCount = nP;
+    }
+
+    // Selects peaks from precomputed prominences with prominence >= minProm1225 and greedy spacing >= minSpacing.
+    private function _selectPeaksFromPrepared(minSpacing as Number, minProm1225 as Number,
+                                                outK as Array<Number>, outProm as Array<Number>) as Number {
+        var nP = _finCandCount;
+        if (nP <= 0 || _finCandK == null || _finCandProm == null || _finOrder == null) {
             return 0;
         }
 
-        // Sort candidate indices by peak height descending (stable tie-break by index).
-        var order = new Array<Number>[nP];
-        var keep  = new Array<Boolean>[nP];
+        var candK    = _finCandK as Array<Number>;
+        var candProm = _finCandProm as Array<Number>;
+        var order    = _finOrder as Array<Number>;
+        var keep     = new Array<Boolean>[nP];
+        var k        = 0;
+        var j        = 0;
+
         for (k = 0; k < nP; k++) {
-            order[k] = k;
-            keep[k]  = true;
-        }
-        for (k = 1; k < nP; k++) {
-            var keyIdx = order[k];
-            var keySig = candSig[keyIdx];
-            j          = k - 1;
-            while (j >= 0 && candSig[order[j]] < keySig) {
-                order[j + 1] = order[j];
-                j--;
-            }
-            order[j + 1] = keyIdx;
+            keep[k] = (candProm[k] >= minProm1225);
         }
 
+        // Local neighbor suppression in O(nP) since candK is sorted by _extOffsets ascending.
         for (k = 0; k < nP; k++) {
             var u = order[k];
             if (!keep[u]) {
                 continue;
             }
             var posU = _extOffsets[candK[u]];
-            for (j = 0; j < nP; j++) {
-                if (j != u && keep[j]) {
-                    var diffPos = _extOffsets[candK[j]] - posU;
-                    if (diffPos < 0) { diffPos = -diffPos; }
-                    if (diffPos < minSpacing) {
-                        keep[j] = false;
-                    }
+            for (j = u - 1; j >= 0; j--) {
+                if ((posU - _extOffsets[candK[j]]) >= minSpacing) {
+                    break;
                 }
+                keep[j] = false;
+            }
+            for (j = u + 1; j < nP; j++) {
+                if ((_extOffsets[candK[j]] - posU) >= minSpacing) {
+                    break;
+                }
+                keep[j] = false;
             }
         }
 
@@ -1214,11 +1464,11 @@ class PullUpDetector {
     }
 
     // Step 7 helper: Cadence-Anomaly Gap Inspection (missed partial / ultra-smooth reps).
-    private function _runStep7GapRescue(L as Number, sIdx as Number, sign as Number,
+    private function _runStep7GapRescue(L as Number, sIdx as Number,
                                         nBase as Number, nPost as Number,
                                         medCadence as Float, departureSample as Number,
                                         confirmedReps as Array<Number>, nConfirmed as Number) as Number {
-        if (L < 120 || nConfirmed < 6) {
+        if (L < 120 || nConfirmed < 6 || _finCandCount <= 0) {
             return nConfirmed;
         }
 
@@ -1252,14 +1502,14 @@ class PullUpDetector {
             }
         }
 
-        // Fast bypass: skip the second _findPeaksExtrema pass when no 7a, 7b, or 7c gap condition is active.
+        // Fast bypass: skip Step 7 peak selection when no 7a, 7b, or 7c gap condition is active.
         if (!need7a && !need7b && !need7c) {
             return nConfirmed;
         }
 
-        var rawK    = new Array<Number>[MAX_EXTREMA];
-        var rawProm = new Array<Number>[MAX_EXTREMA];
-        var nRaw    = _findPeaksExtrema(sign, 65, 35 * 1225, rawK, rawProm);
+        var rawK    = new Array<Number>[_finCandCount];
+        var rawProm = new Array<Number>[_finCandCount];
+        var nRaw    = _selectPeaksFromPrepared(65, 35 * 1225, rawK, rawProm);
 
         var midLo  = 0;
         var midHi  = 0;
@@ -1283,7 +1533,8 @@ class PullUpDetector {
                         for (j = 0; j < nRaw; j++) {
                             rk   = rawK[j];
                             gIdx = sIdx + _extOffsets[rk];
-                            if (gIdx >= midLo && gIdx <= midHi &&
+                            if (gIdx > midHi) { break; }
+                            if (gIdx >= midLo &&
                                 rawProm[j] >= (45 * 1225) &&
                                 _extXAt[rk] <= -750) {
                                 if (_extMaxEnv35[rk] >= 100 && nConfirmed < MAX_BASE_REPS) {
@@ -1310,7 +1561,8 @@ class PullUpDetector {
                     for (j = 0; j < nRaw; j++) {
                         rk   = rawK[j];
                         gIdx = sIdx + _extOffsets[rk];
-                        if (gIdx >= midLo && gIdx <= midHi &&
+                        if (gIdx > midHi) { break; }
+                        if (gIdx >= midLo &&
                             rawProm[j] >= (200 * 1225) &&
                             _extXAt[rk] <= -750) {
                             if (_extMaxEnv35[rk] >= 55 && nConfirmed < MAX_BASE_REPS) {
@@ -1327,7 +1579,8 @@ class PullUpDetector {
             for (j = 0; j < nRaw; j++) {
                 rk   = rawK[j];
                 gIdx = sIdx + _extOffsets[rk];
-                if (gIdx > (lastC + 200) && gIdx < (departureSample - 80)) {
+                if (gIdx >= (departureSample - 80)) { break; }
+                if (gIdx > (lastC + 200)) {
                     if (rawProm[j] >= (170 * 1225) && _extMaxX60[rk] <= -500) {
                         if (_extMaxEnv35[rk] >= 35 && nConfirmed < MAX_BASE_REPS) {
                             confirmedReps[nConfirmed] = gIdx;
@@ -1342,6 +1595,7 @@ class PullUpDetector {
 
         // 7c. High-rep fast-cadence early gap rescue.
         if ((nPost - nBase) >= 4 && nConfirmed >= 15) {
+            var jStart = 0;
             for (i = 0; i < nConfirmed; i++) {
                 midLo = 0;
                 midHi = -1;
@@ -1357,10 +1611,18 @@ class PullUpDetector {
                 }
                 if (midHi >= midLo) {
                     var foundEarly = false;
-                    for (j = 0; j < nRaw; j++) {
+                    var scanStart  = 0;
+                    if (i > 0) {
+                        while (jStart < nRaw && (sIdx + _extOffsets[rawK[jStart]]) < midLo) {
+                            jStart++;
+                        }
+                        scanStart = jStart;
+                    }
+                    for (j = scanStart; j < nRaw; j++) {
                         rk   = rawK[j];
                         gIdx = sIdx + _extOffsets[rk];
-                        if (gIdx >= midLo && gIdx <= midHi &&
+                        if (gIdx > midHi) { break; }
+                        if (gIdx >= midLo &&
                             rawProm[j] >= (45 * 1225) &&
                             _extXAt[rk] <= -750) {
                             if (_extMaxEnv35[rk] >= 140 && nConfirmed < MAX_BASE_REPS) {
@@ -1381,15 +1643,15 @@ class PullUpDetector {
         return nConfirmed;
     }
 
-    // Stage 2 helper: Extract Candidate 11 post-set zero-phase Y peaks.
-    private function _extractStage2Peaks(L as Number, sIdx as Number, sign as Number,
+    // Stage 2 helper: Extract Candidate 11 post-set zero-phase Y peaks from prepared prominences.
+    private function _extractStage2Peaks(L as Number, sIdx as Number,
                                          postReps as Array<Number>, postExtK as Array<Number>) as Number {
-        if (L < 60) {
+        if (L < 60 || _finCandCount <= 0) {
             return 0;
         }
-        var candK    = new Array<Number>[MAX_EXTREMA];
-        var candProm = new Array<Number>[MAX_EXTREMA];
-        var nCand    = _findPeaksExtrema(sign, 70, 30 * 1225, candK, candProm);
+        var candK    = new Array<Number>[_finCandCount];
+        var candProm = new Array<Number>[_finCandCount];
+        var nCand    = _selectPeaksFromPrepared(70, 30 * 1225, candK, candProm);
         if (nCand <= 0) {
             return 0;
         }
@@ -1427,61 +1689,21 @@ class PullUpDetector {
         return nPost;
     }
 
-    // Executes Candidate 14's exact post-set consensus algorithm.
-    private function _runPostSetConsensus() as Void {
-        if (_consensusDone) {
+    // Phase 2 of Candidate 14's post-set consensus algorithm (Steps 2-6).
+    private function _runConsensusStep2To6() as Void {
+        if (_finBaseReps == null || _finBaseEnvs == null || _finPostReps == null || _finPostExtK == null) {
             return;
         }
-        _consensusDone = true;
 
-        var n = _sampleCount;
-        var i = 0;
-        var j = 0;
-        if (_cHasHung && _cDismountIdx < 0) {
-            var startPos = (_yDelayIdx - _yDelayCount + ZP_WIN) % ZP_WIN;
-            for (i = 0; i < _yDelayCount; i++) {
-                _pushZpSample(_yDelay[(startPos + i) % ZP_WIN], true);
-            }
-            _yDelayCount = 0;
-        }
-        _flushZeros();
-
-        // Copy Stage 1 baseline reps and their local max envelopes.
-        var baseReps = new Array<Number>[MAX_BASE_REPS];
-        var baseEnvs = new Array<Number>[MAX_BASE_REPS];
-        var nBase    = _baseCount;
-        for (i = 0; i < nBase; i++) {
-            baseReps[i] = _baseReps[i];
-            baseEnvs[i] = _baseMaxEnv[i];
-        }
-
-        // Pre-pass: Remove obvious internal double-trigger in short sets (nBase < 7).
-        if (nBase >= 3 && nBase < 7) {
-            var medC = _calcSortedCadence(baseReps, nBase);
-            for (i = 1; i < (nBase - 1); i++) {
-                if ((baseReps[i] - baseReps[i - 1]).toFloat() < (0.85 * medC) &&
-                    (baseReps[i + 1] - baseReps[i]).toFloat() < (0.85 * medC)) {
-                    var minPN = (baseEnvs[i - 1] < baseEnvs[i + 1]) ? baseEnvs[i - 1] : baseEnvs[i + 1];
-                    if (baseEnvs[i] <= minPN) {
-                        for (j = i; j < (nBase - 1); j++) {
-                            baseReps[j] = baseReps[j + 1];
-                            baseEnvs[j] = baseEnvs[j + 1];
-                        }
-                        nBase--;
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Stage 2: Extract Candidate 11 post-set zero-phase Y peaks.
-        var L        = _yFedCount;
-        var sIdx     = _cHasHung ? _cSettleIdx : 0;
-        var isChin   = ((_cntY160 * 100 > 15 * L && _cntYM20 * 100 > 50 * L) || (_cntY210 * 100 > 15 * L));
-        var sign     = isChin ? 1 : -1;
-        var postReps = new Array<Number>[MAX_BASE_REPS];
-        var postExtK = new Array<Number>[MAX_BASE_REPS];
-        var nPost    = _extractStage2Peaks(L, sIdx, sign, postReps, postExtK);
+        var n        = _sampleCount;
+        var i        = 0;
+        var j        = 0;
+        var baseReps = _finBaseReps as Array<Number>;
+        var baseEnvs = _finBaseEnvs as Array<Number>;
+        var nBase    = _finNBase;
+        var postReps = _finPostReps as Array<Number>;
+        var postExtK = _finPostExtK as Array<Number>;
+        var nPost    = _finNPost;
 
         var departureSample = (_cHasHung && _cDepSample >= 0) ? _cDepSample : n;
 
@@ -1767,13 +1989,10 @@ class PullUpDetector {
             }
         }
 
-        // Step 7: Cadence-Anomaly Gap Inspection.
-        nConfirmed = _runStep7GapRescue(L, sIdx, sign, nBase, nPost, medCadence,
-                                        departureSample, confirmedReps, nConfirmed);
-
-        _repCount = nConfirmed;
-        System.println("PullUpDetector: Post-set consensus finalized -> " + _repCount
-                       + " reps (base=" + nBase + ", postY=" + nPost + ")");
+        _finConfirmedReps = confirmedReps;
+        _finNConfirmed    = nConfirmed;
+        _finMedCadence    = medCadence;
+        _finDepSample     = departureSample;
     }
 
     public function getRepCount() as Number {

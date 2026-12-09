@@ -29,7 +29,9 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
     private var _totalReps    as Number = 0;
     private var _pullReps     as Number = 0;
     private var _chinReps     as Number = 0;
-    private var _isRecording  as Boolean = false;
+    private var _isRecording   as Boolean = false;
+    private var _isFinalizing  as Boolean = false;
+    private var _finalizeTimer as Timer.Timer?;
     private var _hapticPending as Boolean = false;
 
     // Timing.
@@ -59,8 +61,8 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
         var key = keyEvent.getKey();
         if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
             return onSelect();
-        } else if (_isRecording && (key == WatchUi.KEY_UP || key == WatchUi.KEY_DOWN)) {
-            // Block view switching while actively recording a set
+        } else if ((_isRecording || _isFinalizing) && (key == WatchUi.KEY_UP || key == WatchUi.KEY_DOWN)) {
+            // Block view switching while actively recording or finalizing a set
             return true;
         }
         return BehaviorDelegate.onKey(keyEvent);
@@ -68,6 +70,9 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
 
     // SELECT / START - Start set or stop set.
     function onSelect() as Boolean {
+        if (_isFinalizing) {
+            return true;
+        }
         if (_isRecording) {
             _stopCurrentSet();
         } else {
@@ -141,7 +146,8 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
     }
 
     private function _stopCurrentSet() as Void {
-        _isRecording = false;
+        _isRecording  = false;
+        _isFinalizing = true;
 
         if (_uiTimer != null) {
             _uiTimer.stop();
@@ -149,8 +155,29 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
         }
 
         Sensor.unregisterSensorDataListener();
-        _detector.finalizeSet();
+        _view.setSampleText("ANALYZING...");
+        WatchUi.requestUpdate();
 
+        _detector.beginFinalize();
+        _finalizeTimer = new Timer.Timer();
+        _finalizeTimer.start(method(:onFinalizeTick), 50, true);
+    }
+
+    public function onFinalizeTick() as Void {
+        if (!_isFinalizing) {
+            return;
+        }
+        if (_detector.stepFinalize()) {
+            if (_finalizeTimer != null) {
+                _finalizeTimer.stop();
+                _finalizeTimer = null;
+            }
+            _isFinalizing = false;
+            _finishStopCurrentSet();
+        }
+    }
+
+    private function _finishStopCurrentSet() as Void {
         var detectedReps = _detector.getRepCount();
         System.println("PullUpMultiSet: Set " + _currentSet + " stopped. Reps detected: " + detectedReps);
 
@@ -335,7 +362,7 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
     // -- Sensor Data Handler ------------------------------------------------
 
     public function onSensorData(sensorData as Sensor.SensorData) as Void {
-        if (!_isRecording) {
+        if (!_isRecording || _detector.isSetLocked()) {
             return;
         }
 
@@ -358,8 +385,11 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
 
             var repChanged = false;
             for (var i = 0; i < n; i++) {
-                if (xs[i] != null && ys[i] != null && zs[i] != null) {
-                    var res = _detector.processSample(xs[i].toNumber(), ys[i].toNumber(), zs[i].toNumber());
+                var xv = xs[i];
+                var yv = ys[i];
+                var zv = zs[i];
+                if (xv != null && yv != null && zv != null) {
+                    var res = _detector.processSample(xv.toNumber(), yv.toNumber(), zv.toNumber());
                     if (res == 1) {
                         _hapticPending = true;
                         repChanged = true;
@@ -374,7 +404,8 @@ class PullUpMultiSetDelegate extends PullUpMultiSetController {
                 _triggerHaptic();
             }
 
-            if (repChanged || _detector.isSetLocked()) {
+            var justLocked = _detector.isSetLocked();
+            if (repChanged || justLocked) {
                 _updateRecordingView();
             }
         } catch (e) {
