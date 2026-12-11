@@ -1,0 +1,5 @@
+<settings>
+    <setting propertyKey="@Properties.saveToConnect" title="@Strings.SettingSaveToConnectTitle" prompt="@Strings.SettingSaveToConnectPrompt">
+        <settingConfig type="boolean" />
+    </setting>
+</settings>

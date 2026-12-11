@@ -1,0 +1,3 @@
+<properties>
+    <property id="saveToConnect" type="boolean">false</property>
+</properties>

@@ -28,4 +28,11 @@
     <string id="TitleMultiSet">MULTI-SET</string>
     <string id="LabelRest">REST</string>
     <string id="LabelFinishWorkout">Finish Workout</string>
+
+    <!-- Settings -->
+    <string id="SettingsTitle">Settings</string>
+    <string id="SettingSaveToConnectTitle">Save to Garmin Connect</string>
+    <string id="SettingSaveToConnectPrompt">Record workouts as Garmin Connect activities</string>
+    <string id="SettingSaveToConnectOn">Saves activities</string>
+    <string id="SettingSaveToConnectOff">Watch only</string>
 </strings>

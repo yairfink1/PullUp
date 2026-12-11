@@ -206,8 +206,21 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
                 return onPreviousPage();
             }
             return true;
+        } else if (key == WatchUi.KEY_MENU) {
+            if (!_quickIsRecording && !_multiIsRecording && !_quickIsFinalizing && !_multiIsFinalizing) {
+                return onMenu();
+            }
+            return true;
         }
         return BehaviorDelegate.onKey(keyEvent);
+    }
+
+    function onMenu() as Boolean {
+        if (_quickIsRecording || _multiIsRecording || _quickIsFinalizing || _multiIsFinalizing) {
+            return true;
+        }
+        PullUpSettingsHelper.pushSettingsMenu();
+        return true;
     }
 
     function onNextPage() as Boolean {
@@ -272,31 +285,42 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         _quickHapticPending = false;
         _quickIsRecording   = true;
 
-        _quickSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
-        _quickSession = ActivityRecording.createSession({
-            :name         => "PullUp Quick Set",
-            :sport        => Activity.SPORT_TRAINING,
-            :subSport     => Activity.SUB_SPORT_STRENGTH_TRAINING,
-            :sensorLogger => _quickSensorLogger
-        });
+        var saveToConnect = PullUpStorage.getSaveToConnect();
+        if (saveToConnect) {
+            _quickSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
+            _quickSession = ActivityRecording.createSession({
+                :name         => "PullUp Quick Set",
+                :sport        => Activity.SPORT_TRAINING,
+                :subSport     => Activity.SUB_SPORT_STRENGTH_TRAINING,
+                :sensorLogger => _quickSensorLogger
+            });
 
-        _quickTotalRepsField = _quickSession.createField("Total Reps", 0, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
-        _quickLapRepsField   = _quickSession.createField("Set Reps", 1, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps" });
-        _quickPullRepsField  = _quickSession.createField("Pull-Up Reps", 2, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
-        _quickChinRepsField  = _quickSession.createField("Chin-Up Reps", 3, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
-        _quickLapExField     = _quickSession.createField("Exercise Type", 4, FitContributor.DATA_TYPE_UINT8,
-            { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "0=Pull 1=Chin" });
+            _quickTotalRepsField = _quickSession.createField("Total Reps", 0, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
+            _quickLapRepsField   = _quickSession.createField("Set Reps", 1, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps" });
+            _quickPullRepsField  = _quickSession.createField("Pull-Up Reps", 2, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
+            _quickChinRepsField  = _quickSession.createField("Chin-Up Reps", 3, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
+            _quickLapExField     = _quickSession.createField("Exercise Type", 4, FitContributor.DATA_TYPE_UINT8,
+                { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "0=Pull 1=Chin" });
 
-        _quickLapRepsField.setData(0);
-        _quickTotalRepsField.setData(0);
-        _quickPullRepsField.setData(0);
-        _quickChinRepsField.setData(0);
-        _quickLapExField.setData(0);
-        _quickSession.start();
+            _quickLapRepsField.setData(0);
+            _quickTotalRepsField.setData(0);
+            _quickPullRepsField.setData(0);
+            _quickChinRepsField.setData(0);
+            _quickLapExField.setData(0);
+            _quickSession.start();
+        } else {
+            _quickSession        = null;
+            _quickSensorLogger   = null;
+            _quickTotalRepsField = null;
+            _quickLapRepsField   = null;
+            _quickPullRepsField  = null;
+            _quickChinRepsField  = null;
+            _quickLapExField     = null;
+        }
 
         Sensor.registerSensorDataListener(method(:onQuickSensorData), {
             :period        => 1,
@@ -309,7 +333,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         _view.setQuickStatus("RECORDING...");
         _view.setQuickRecording(true);
         _updateQuickUi();
-        System.println("PullUpContainer: Quick Set recording started");
+        System.println("PullUpContainer: Quick Set recording started (saveToConnect=" + saveToConnect + ")");
     }
 
     private function _stopQuickSet() as Void {
@@ -469,7 +493,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     // MULTI-SET ENGINE (PAGE 1)
     // =========================================================================
     private function _startMultiSet() as Void {
-        if (_multiSession == null) {
+        if (_multiSession == null && _multiCurrentSet == 1 && PullUpStorage.getSaveToConnect()) {
             _multiSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
             _multiSession = ActivityRecording.createSession({
                 :name         => "PullUp Workout",
@@ -514,7 +538,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
         _view.setMultiRecording(true);
         _updateMultiRecordingView();
-        System.println("PullUpContainer: Multi-Set recording started");
+        System.println("PullUpContainer: Multi-Set recording started (set=" + _multiCurrentSet + ", fitSession=" + (_multiSession != null) + ")");
     }
 
     private function _stopMultiSet() as Void {

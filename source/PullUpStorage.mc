@@ -1,4 +1,5 @@
 import Toybox.Application.Storage;
+import Toybox.Application.Properties;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
@@ -28,7 +29,31 @@ module PullUpStorage {
     const KEY_PR_DAY_CELEB_DATE  as String = "pullup_pr_day_celeb_date";
     const KEY_PR_WEEK_CELEB_DATE as String = "pullup_pr_week_celeb_date";
 
+    // Application Settings (Properties)
+    const KEY_SAVE_TO_CONNECT    as String = "saveToConnect";
+
     const DAY_LETTERS as Array<String> = ["S", "M", "T", "W", "T", "F", "S"];
+
+    // --- Settings (Properties) ---
+    function getSaveToConnect() as Boolean {
+        try {
+            var val = Properties.getValue(KEY_SAVE_TO_CONNECT);
+            if (val instanceof Boolean) {
+                return val as Boolean;
+            }
+        } catch (e) {
+            System.println("PullUpStorage: getSaveToConnect error: " + e.getErrorMessage());
+        }
+        return false;
+    }
+
+    function setSaveToConnect(enabled as Boolean) as Void {
+        try {
+            Properties.setValue(KEY_SAVE_TO_CONNECT, enabled);
+        } catch (e) {
+            System.println("PullUpStorage: setSaveToConnect error: " + e.getErrorMessage());
+        }
+    }
 
     // Returns all-time single-set personal record.
     function getPrSet() as Number {
