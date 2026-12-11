@@ -8,7 +8,7 @@
     minApiLevel="5.0.0"
     name="@Strings.AppName"
     type="watch-app"
-    version="1.10.0">
+    version="1.11.0">
 
     <!-- Supported modern round devices (CIQ 5.0+) -->
     <iq:products>
