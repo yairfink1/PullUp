@@ -84,6 +84,9 @@ The app automatically counts pull-up and chin-up repetitions live during a set a
     * **Pre-First-Rep Rhythmic Dropout Recovery**: In Step 5, relaxes the $\ge 90\text{ mG}$ pre-first-rep mount oscillation rejection gate when severe baseline dropout is present (`post_reps - base_reps >= 2`) and peaks precede `min(confirmed_reps)` by $\ge 180$ samples, rescuing smooth initial repetitions missed by online envelope thresholds while preserving mount-settling rejection.
     * **Universal 75-Sample Gap-Rescue Floor**: Aligns the Step 5 internal 2-rep gap-rescue distance guard with the detector's global minimum spacing floor ($75$ samples), allowing internal Y peaks within $1.75\times$ cadence gaps to be recovered when baseline triggers latched with a phase delay.
     * **Volume Burnout Rep Recovery**: In Step 7b, extends late slow-burnout rep recovery before dismount to sets of $\ge 8$ confirmed reps with raw prominence $\ge 170\text{ mG}$, capturing fatigued final repetitions across all set volumes.
+  - **Round 11 Consensus Refinements (150/150 Exact Parity)**:
+    * **Trailing On-Cadence Rep Rescue (`already_agreed`)**: When `base_reps` and `post_reps` match in total count ($\ge 6$ confirmed reps) but missed different reps, rescues an unmatched trailing Y-wave peak solidly in dead-hang ($\max X[p:p+60] \le -500\text{ mG}$, $\text{env} \ge 95\text{ mG}$, $p < \text{departure} - 180$, gap $\le 1.35 \times \text{med\_cadence}$).
+    * **Step 7b Ultra-Slow Burnout Envelope Floor**: Lowers the Step 7b late slow-burnout envelope floor from $35\text{ mG}$ to $30\text{ mG}$ while keeping the $\ge 170\text{ mG}$ Y-wave prominence and solid dead-hang guards.
 
 ---
 
@@ -115,7 +118,7 @@ The app automatically counts pull-up and chin-up repetitions live during a set a
 ---
 
 ## 5. Dataset & Benchmark Performance
-- **Active Dataset**: 136 verified `.fit` workout sets in `data/` (all in `TRAIN`; `TEST2` is empty and awaiting the next gathering round; train result 136/136 exact (100.0%) after the Round 10 consensus refinements: short-set double-trigger cadence protection from confirmed reps, pre-first-rep rhythmic dropout recovery, universal 75-sample gap-rescue distance floor, and late slow-burnout rep recovery for volume sets >= 8 reps, ported 100% symmetrically to `cand14_postset_consensus.py` and `PullUpDetector.mc`) (partitioned via `split.json` into `TRAIN` and `TEST2`).
+- **Active Dataset**: 150 verified `.fit` workout sets in `data/` (all in `TRAIN`; `TEST2` is empty and awaiting the next gathering round; train result 150/150 exact (100.0%) after the Round 11 consensus refinements: trailing on-cadence rep rescue under `already_agreed` and Step 7b ultra-slow burnout envelope floor `30 mG`, ported 100% symmetrically to `cand14_postset_consensus.py` and `PullUpDetector.mc`) (partitioned via `split.json` into `TRAIN` and `TEST2`).
 - **Ground-Truth Exercise Type Collection**:
   - Every set saved on the watch records the user-confirmed `Pull-Up Reps`, `Chin-Up Reps`, and lap `Exercise Type` (`0=Pull, 1=Chin`) directly inside the `.fit` file.
   - When syncing downloaded activities via [`Calisthenics/sync_fit_files.py`](file:///c:/Users/TLP-001/Documents/Garmin/Calisthenics/sync_fit_files.py) or inspecting via [`read_fit_reps.py`](file:///c:/Users/TLP-001/Documents/Garmin/PullUp/read_fit_reps.py), the pipeline extracts these FIT developer fields first so every newly synced set carries a 100% user-verified `pullup` vs. `chinup` ground-truth label for model training and evaluation.

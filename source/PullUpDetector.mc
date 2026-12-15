@@ -1582,7 +1582,7 @@ class PullUpDetector {
                 if (gIdx >= (departureSample - 80)) { break; }
                 if (gIdx > (lastC + 200)) {
                     if (rawProm[j] >= (170 * 1225) && _extMaxX60[rk] <= -500) {
-                        if (_extMaxEnv35[rk] >= 35 && nConfirmed < MAX_BASE_REPS) {
+                        if (_extMaxEnv35[rk] >= 30 && nConfirmed < MAX_BASE_REPS) {
                             confirmedReps[nConfirmed] = gIdx;
                             nConfirmed++;
                             _sortIntArray(confirmedReps, nConfirmed);
@@ -1861,7 +1861,14 @@ class PullUpDetector {
                     continue;
                 }
             }
-            if (alreadyAgreed && nBase >= 7 && p > lastConfirmed) {
+            // Rescue a genuine trailing on-cadence rep when base and post missed different reps.
+            var isTrailingOnCadenceRep = false;
+            if (alreadyAgreed && nConfirmed >= 6 && p > lastConfirmed && p < (departureSample - 180)) {
+                if (_extMaxX60[extK] <= -500 && _extMaxEnv35[extK] >= 95 && (p - lastConfirmed) <= (1.35 * medCadence).toNumber()) {
+                    isTrailingOnCadenceRep = true;
+                }
+            }
+            if (alreadyAgreed && nBase >= 7 && p > lastConfirmed && !isTrailingOnCadenceRep) {
                 continue;
             }
             if (nConfirmed > 0 && p > lastConfirmed && (nPost - nBase) < 2 && !hasInternalGap) {
@@ -1875,7 +1882,7 @@ class PullUpDetector {
                     continue;
                 }
             }
-            if (alreadyAgreed && (p > lastConfirmed || nBase >= 7)) {
+            if (alreadyAgreed && (p > lastConfirmed || nBase >= 7) && !isTrailingOnCadenceRep) {
                 continue;
             }
             if (nConfirmed < 6) {

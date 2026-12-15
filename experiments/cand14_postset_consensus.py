@@ -181,8 +181,19 @@ def detect_with_channels(
                 continue
             if len(base_reps) > len(post_reps) and len(confirmed_reps) >= len(base_reps) and n_pruned_step4 == 0:
                 continue
+        # Rescue a genuine trailing on-cadence rep when base and post missed different reps
+        # (same total count, but unmatched trailing Y-peak is solidly in dead-hang with strong movement).
+        is_trailing_on_cadence_rep = (
+            already_agreed
+            and len(confirmed_reps) >= 6
+            and p > last_confirmed
+            and p < (departure_sample - 180)
+            and np.max(x[p:min(n, p + 60)]) <= -500
+            and np.max(envs[max(0, p - 35):min(n, p + 35)]) >= 95
+            and (p - last_confirmed) <= int(1.35 * med_cadence)
+        )
         # Disallow trailing peak after last_confirmed if both channels had equal rep count and >= 7 reps
-        if already_agreed and len(base_reps) >= 7 and p > last_confirmed:
+        if already_agreed and len(base_reps) >= 7 and p > last_confirmed and not is_trailing_on_cadence_rep:
             continue
         # Reject trailing post-set dead-hang swings after the final confirmed baseline rep
         # unless the set is in deep burnout (post_reps exceeds base_reps by >= 2 reps)
@@ -202,7 +213,7 @@ def detect_with_channels(
             if not is_pre_rep_dropout and np.max(envs[max(0, p - 35):min(n, p + 35)]) < 90:
                 continue
         # If both channels already agreed on count, only allow internal gap recovery on < 7 rep sets
-        if already_agreed and (p > last_confirmed or len(base_reps) >= 7):
+        if already_agreed and (p > last_confirmed or len(base_reps) >= 7) and not is_trailing_on_cadence_rep:
             continue
         # On short sets (< 6 reps), recover an unmatched peak if post_reps > confirmed_reps
         if len(confirmed_reps) < min_reps_for_post_addition:
@@ -339,7 +350,7 @@ def detect_with_channels(
                 if g_idx > last_c + 200 and g_idx < (departure_sample - 80):
                     # Must remain in solid dead-hang without releasing the bar (max X <= -500 in 60 samples)
                     if prom >= 170.0 and np.max(x[g_idx:min(n, g_idx + 60)]) <= -500:
-                        if np.max(envs[max(0, g_idx - 35):min(n, g_idx + 35)]) >= 35:
+                        if np.max(envs[max(0, g_idx - 35):min(n, g_idx + 35)]) >= 30:
                             confirmed_reps.append(g_idx)
                             added_reps.append(g_idx)
                             confirmed_reps.sort()
