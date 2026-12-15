@@ -9,30 +9,31 @@ The app automatically counts pull-up and chin-up repetitions live during a set a
 ## 2. Architecture & UI State
 
 ### Views & Navigation
+- **Shared Theme (`PullUpTheme.mc`, `(:glance)`)**: Single source of truth for the semantic AMOLED palette (`COLOR_LIVE`, `COLOR_MULTI`, `COLOR_REST`, `COLOR_PR` true gold for PRs only, `COLOR_REC_DOT`), vertical rhythm ratios (`Y_TITLE`, `Y_HERO`, `Y_SUB_HERO`, `Y_STAT_1`, `Y_STAT_2`, `Y_HINT`), and procedural vector primitives (`drawStartArc` at 2 o'clock, `drawBezelRing`, `drawTrophy`, `drawPillChip`, `drawSetStackIcon`, `drawRecordingDot`, `drawDownChevron`, `formatTime`).
+- **Legacy Files**: `PullUpView.mc`, `PullUpDelegate.mc`, `PullUpMultiSetView.mc`, `PullUpMultiSetDelegate.mc`, `PullUpHistoryView.mc`, and `PullUpHistoryDelegate.mc` are unused legacy views; the active UI runs in `PullUpContainerView` + pushed modal views.
+
 1. **Glance View (`PullUpGlanceView`):**
-   - Shows app icon (`glance_icon` 30x30 / `launcher_icon` 54x54).
-   - Title: "Pull Ups".
-   - Subtitles: "X reps today" (Green) and "Y reps this week" (Light Gray).
+   - Shows app icon (`glance_icon` 30x30 / `launcher_icon` 54x54), title `"Pull-Ups"`, `"X reps today"` (`COLOR_LIVE`), a 4px green progress bar scaled to `max(PR Day, 50)`, and `"Y reps this week"`.
    - Storage managed in `PullUpStorage.mc` with automatic rollover (Sunday = start of week).
-2. **Main / Quick Set View (`PullUpView` or Page 0 of `PullUpContainerView`):**
-   - Page 1 of 2 in two-page mode / Page 0 of 3 in container mode. Designed for quick standalone sets.
+2. **Main / Quick Set View (Page 0 of `PullUpContainerView`):**
    - Smooth Drag Scrolling & Snapping: 3-page continuous vertical carousel with zero-allocation rendering, local stats caching (`refreshCachedStats`), lightweight drag interaction updates (`markInteraction`), and snappy spring physics (`12ms` tick, `55%` ease-out, `12px` velocity floor).
-   - `START`: Starts live sensor recording session.
-   - Live exercise feedback: Displays `"PULL UP"` or `"CHIN UP"` dynamically based on real-time wrist tilt and rep-wave classification.
+   - **Idle**: Displays today's total as the hero (`today` caption), gold `PR Set`, green 2 o'clock START arc, and 6 o'clock chevron.
+   - **Recording (`START`)**: Pulsing red recording dot next to sentence-case status (`"Pull-Ups"`, `"Chin-Ups"`, `"Settling…"`, `"Analyzing…"`, `"Set locked"`), green hero rep count, and `M:SS` elapsed timer (no debug sample counts).
    - `STOP`: Opens edit/confirm screen (`PullUpEditView`).
    - Page Indicator: Native-style dot indicator on the **LEFT edge (9 o'clock)** with 3-second auto-hide.
-3. **Multi-Set Workout View (`PullUpMultiSetView` or Page 1 of `PullUpContainerView`):**
-   - Page 2 of 2 / Page 1 of 3 (accessible via `DOWN` / scroll).
-   - Maintains a single continuous session with multiple sets (laps) and rest timers (`PullUpRestView` / `PullUpFinishView`).
-4. **Edit / Confirm Dialog (`PullUpEditView` / `PullUpEditDelegate`):**
-   - Bezel-safe circular layout: All titles and stacked action hints (`FONT_XTINY`, capped at $\le 0.85 \cdot h$) are sized to never clip on round displays.
-   - Dynamic exercise title: `"PULL UP DONE"` or `"CHIN UP DONE"` in Quick Set, and `"SET X: PULL UP"` / `"SET X: CHIN UP"` in Multi-Set.
-   - `UP` / `DOWN`: Adjust rep count (`"UP / DOWN: Adjust Reps"`).
-   - **Hold `UP` (`onMenu` / `KEY_MENU`)**: Toggles the set exercise type between `"PULL UP"` and `"CHIN UP"` (`"Hold UP: Pull / Chin"`) so the user can confirm or correct the classification before saving.
-   - `START`: Confirm reps + exercise type and save workout session (`"START: Save"` or `"START: Save & Rest"`).
-   - `BACK`: Discard set/session (`"BACK: Discard"`).
-5. **Finish Workout Dialog (`PullUpFinishView` / `PullUpFinishDelegate`):**
-   - Bezel-safe header `"WORKOUT DONE?"` (`FONT_TINY` at `0.14 * h`), total reps display, and stacked action rows (`"START: Save Workout"`, `"DOWN: Resume Rest"`, `"BACK: Discard"`).
+3. **Multi-Set Workout View (Page 1 of `PullUpContainerView`):**
+   - **Idle**: Displays `"MULTI-SET"` (`COLOR_MULTI`), 3-bar set-stack icon, `"Set N"`, `"Today: X"`, green START arc, and 6 o'clock chevron.
+   - **Recording**: `"SET N"` with pulsing red dot, green hero reps, `M:SS` timer, and `"Total: X"` summary. Maintains a single continuous session with multiple sets (laps), rest timer (`PullUpRestView`), and finish confirmation (`PullUpFinishView`).
+4. **7-Day History View (Page 2 of `PullUpContainerView`):**
+   - Shows **7-day total** as the hero with `"7-day · X avg"` subtitle, rounded gridline scale (`>= 50`, even multiples), highlighted today bar & white day letter, gold PR dot, and `"PR Set X · Day Y"` summary.
+5. **Edit / Confirm Dialog (`PullUpEditView` / `PullUpEditDelegate`):**
+   - Title `"SET DONE"` or `"SET N DONE"`, hero rep count (turns gold with gold bezel ring + vector trophy + `"NEW PR"` when beating PR Set), interactive `"PULL-UP"` / `"CHIN-UP"` pill chip (`Hold UP` toggles), 2 o'clock START arc, and single concise hint (`"UP/DN ±1 · Hold UP"`).
+6. **Rest & Finish Views (`PullUpRestView`, `PullUpFinishView`, `PullUpCelebrationView`):**
+   - **Rest**: Circular bezel progress ring filling clockwise toward **2:00 (120 s)** in cyan, switching to green `"READY"` with a gentle vibration at 2:00, `M:SS` timer, and `"Last X · Total Y"` summary.
+   - **Finish**: `"WORKOUT DONE?"`, total reps hero, mini-summary (`"N sets · M:SS"`), `"Save"` + START arc, and `"DN rest · BACK drop"`.
+   - **Celebration**: Full gold bezel ring, vector trophy, PR category, giant gold value, and `"reps"` unit (auto-dismisses after 3.5 s).
+7. **Settings & Manual Entry (`PullUpSettingsMenu`, `PullUpManualAddView`):**
+   - Native `Menu2` with `"Save to Connect"` toggle (default off) and `"Add Reps Manually"` (`±1 · Hold UP +5` + START arc).
 
 ---
 
