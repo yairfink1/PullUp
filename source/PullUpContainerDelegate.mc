@@ -44,8 +44,10 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
 
     // --- Page 1 (Multi-Set) Workout Engine ---
     private var _multiDetector       as PullUpDetector;
-    private var _multiCurrentSet     as Number = 1;
-    private var _multiTotalReps      as Number = 0;
+    private var _multiCurrentSet      as Number = 1;
+    private var _multiCompletedSets   as Number = 0;
+    private var _multiWorkoutStartMs  as Number = 0;
+    private var _multiTotalReps       as Number = 0;
     private var _multiPullReps       as Number = 0;
     private var _multiChinReps       as Number = 0;
     private var _multiIsRecording    as Boolean = false;
@@ -330,7 +332,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         _quickUiTimer = new Timer.Timer();
         _quickUiTimer.start(method(:onQuickUiTimer), 1000, true);
 
-        _view.setQuickStatus("RECORDING...");
+        _view.setQuickStatus("Recording");
         _view.setQuickRecording(true);
         _updateQuickUi();
         System.println("PullUpContainer: Quick Set recording started (saveToConnect=" + saveToConnect + ")");
@@ -346,7 +348,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         }
 
         Sensor.unregisterSensorDataListener();
-        _view.setQuickStatus("ANALYZING...");
+        _view.setQuickStatus("Analyzing…");
         WatchUi.requestUpdate();
 
         _quickDetector.beginFinalize();
@@ -425,21 +427,19 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         if (_quickLapRepsField != null) { _quickLapRepsField.setData(reps); }
         if (_quickTotalRepsField != null) { _quickTotalRepsField.setData(reps); }
 
-        var m = _quickSeconds / 60;
-        var s = _quickSeconds % 60;
-        var timeStr = m.format("%02d") + ":" + s.format("%02d");
+        var timeStr = PullUpTheme.formatTime(_quickSeconds);
 
         if (_quickDetector.isSetLocked()) {
-            _view.setQuickStatus("SET LOCKED");
+            _view.setQuickStatus("Set locked");
         } else if (_quickDetector.getState() == STATE_MOUNT_SETTLING) {
-            _view.setQuickStatus("SETTLING...");
+            _view.setQuickStatus("Settling…");
         } else {
-            _view.setQuickStatus(exName);
+            _view.setQuickStatus(exName.equals("CHIN UP") ? "Chin-Ups" : "Pull-Ups");
         }
 
         _view.setQuickRepCount(reps);
         _view.setQuickElapsedTime(timeStr);
-        _view.setQuickSampleCount(_quickDetector.getSampleCount());
+        _view.setQuickPulse((_quickSeconds % 2) == 0);
         WatchUi.requestUpdate();
     }
 
@@ -493,6 +493,9 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     // MULTI-SET ENGINE (PAGE 1)
     // =========================================================================
     private function _startMultiSet() as Void {
+        if (_multiCurrentSet == 1 && _multiCompletedSets == 0) {
+            _multiWorkoutStartMs = System.getTimer();
+        }
         if (_multiSession == null && _multiCurrentSet == 1 && PullUpStorage.getSaveToConnect()) {
             _multiSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
             _multiSession = ActivityRecording.createSession({
@@ -551,7 +554,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         }
 
         Sensor.unregisterSensorDataListener();
-        _view.setMultiSampleText("ANALYZING...");
+        _view.setMultiSampleText("Analyzing…");
         WatchUi.requestUpdate();
 
         _multiDetector.beginFinalize();
@@ -615,6 +618,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         PullUpStorage.addReps(confirmedReps);
         _view.refreshCachedStats();
 
+        _multiCompletedSets++;
         _multiCurrentSet++;
 
         var restView     = new PullUpRestView(confirmedReps, _multiTotalReps, _multiCurrentSet);
@@ -683,8 +687,10 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         var prResult = PullUpStorage.checkDayOrWeekPr();
         _view.refreshCachedStats();
 
-        _multiCurrentSet = 1;
-        _multiTotalReps  = 0;
+        _multiCurrentSet     = 1;
+        _multiCompletedSets  = 0;
+        _multiWorkoutStartMs = 0;
+        _multiTotalReps      = 0;
         _multiPullReps   = 0;
         _multiChinReps   = 0;
         _view.setMultiRecording(false);
@@ -716,10 +722,12 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
             _multiLapExField     = null;
         }
 
-        _multiCurrentSet = 1;
-        _multiTotalReps  = 0;
-        _multiPullReps   = 0;
-        _multiChinReps   = 0;
+        _multiCurrentSet     = 1;
+        _multiCompletedSets  = 0;
+        _multiWorkoutStartMs = 0;
+        _multiTotalReps      = 0;
+        _multiPullReps       = 0;
+        _multiChinReps       = 0;
         _view.setMultiRecording(false);
         _view.setMultiSetNum(1);
         _view.setMultiSetReps(0);
@@ -731,6 +739,14 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         return _multiTotalReps;
     }
 
+    public function getCompletedSets() as Number {
+        return _multiCompletedSets;
+    }
+
+    public function getWorkoutDurationSec() as Number {
+        return (_multiWorkoutStartMs > 0) ? ((System.getTimer() - _multiWorkoutStartMs) / 1000) : 0;
+    }
+
     public function onMultiUiTimer() as Void {
         if (!_multiIsRecording) { return; }
         _multiSeconds++;
@@ -738,17 +754,13 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
     }
 
     private function _updateMultiRecordingView() as Void {
-        var m = _multiSeconds / 60;
-        var s = _multiSeconds % 60;
-        var timeStr = m.format("%02d") + ":" + s.format("%02d");
+        var timeStr = PullUpTheme.formatTime(_multiSeconds);
 
         var statusInfo = "";
         if (_multiDetector.isSetLocked()) {
-            statusInfo = "SET LOCKED";
+            statusInfo = "Set locked";
         } else if (_multiDetector.getState() == STATE_MOUNT_SETTLING) {
-            statusInfo = "SETTLING...";
-        } else {
-            statusInfo = _multiDetector.getExerciseName() + " | S: " + _multiDetector.getSampleCount();
+            statusInfo = "Settling…";
         }
 
         _view.setMultiRecording(true);
@@ -757,6 +769,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
         _view.setMultiTotalReps(_multiTotalReps);
         _view.setMultiElapsedTime(timeStr);
         _view.setMultiSampleText(statusInfo);
+        _view.setMultiPulse((_multiSeconds % 2) == 0);
         WatchUi.requestUpdate();
     }
 

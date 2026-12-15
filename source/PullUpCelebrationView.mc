@@ -71,34 +71,24 @@ class PullUpCelebrationView extends WatchUi.View {
         var h  = dc.getHeight();
         var cx = w / 2;
 
-        // Background
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Background + full gold PR bezel ring
+        dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
+        PullUpTheme.drawBezelRing(dc, 1.0f, PullUpTheme.COLOR_MUTED, PullUpTheme.COLOR_PR);
 
-        // 1. Trophy Banner / Top Header
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        var headerY = (h * 0.12).toNumber();
-        dc.drawText(cx, headerY, Graphics.FONT_TINY, "[ NEW RECORD! ]", Graphics.TEXT_JUSTIFY_CENTER);
+        // 1. Vector Trophy
+        PullUpTheme.drawTrophy(dc, cx, (h * 0.14).toNumber(), 24, PullUpTheme.COLOR_PR);
 
         // 2. PR Category ("BEST SET!", "BEST DAY!", "BEST WEEK!")
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        var titleY = (h * 0.23).toNumber();
-        dc.drawText(cx, titleY, Graphics.FONT_MEDIUM, _prTitle, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.24).toNumber(), Graphics.FONT_SMALL, _prTitle, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 3. Highlighted Value (Number)
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        var numberY = (h * 0.35).toNumber();
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
-        dc.drawText(cx, numberY, numFont, _prValue.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+        // 3. Highlighted Value (true gold)
+        dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.36).toNumber(), PullUpTheme.getHeroFont(h), _prValue.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 4. Subtitle / Unit
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        var subY = (h * 0.70).toNumber();
-        dc.drawText(cx, subY, Graphics.FONT_SMALL, _prSub, Graphics.TEXT_JUSTIFY_CENTER);
-
-        // 5. Dismiss Hint
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        var hintY = (h * 0.85).toNumber();
-        dc.drawText(cx, hintY, Graphics.FONT_XTINY, "Any key to close", Graphics.TEXT_JUSTIFY_CENTER);
+        // 4. Clean Unit (no repeated value)
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_SMALL, (_prValue == 1) ? "rep" : "reps", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

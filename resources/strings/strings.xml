@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <strings>
     <!-- Application name shown in the launcher -->
-    <string id="AppName">Pull Ups</string>
+    <string id="AppName">Pull-Ups</string>
     <string id="AppTitle">PULL UP</string>
 
     <!-- Main screen status labels -->
@@ -31,7 +31,7 @@
 
     <!-- Settings -->
     <string id="SettingsTitle">Settings</string>
-    <string id="SettingSaveToConnectTitle">Save to Garmin Connect</string>
+    <string id="SettingSaveToConnectTitle">Save to Connect</string>
     <string id="SettingSaveToConnectPrompt">Record workouts as Garmin Connect activities</string>
     <string id="SettingSaveToConnectOn">Saves activities</string>
     <string id="SettingSaveToConnectOff">Watch only</string>

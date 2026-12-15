@@ -7,6 +7,8 @@ import Toybox.WatchUi;
 // ---------------------------------------------------------------------------
 class PullUpRestView extends WatchUi.View {
 
+    const TARGET_REST_SEC = 120;
+
     private var _restSeconds  as Number = 0;
     private var _lastSetReps  as Number = 0;
     private var _totalReps    as Number = 0;
@@ -31,34 +33,36 @@ class PullUpRestView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
 
-        // Clear background.
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Clear background
+        dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
 
-        // 1. Header: "REST"
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.09).toNumber(), Graphics.FONT_SMALL, "REST", Graphics.TEXT_JUSTIFY_CENTER);
+        // 1. Circular rest progress ring + 2 o'clock START arc
+        var isReady   = (_restSeconds >= TARGET_REST_SEC);
+        var progress  = _restSeconds.toFloat() / TARGET_REST_SEC.toFloat();
+        var ringColor = isReady ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_REST;
+        PullUpTheme.drawBezelRing(dc, progress, PullUpTheme.COLOR_MUTED, ringColor);
+        PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
 
-        // 2. Large Rest Timer (MM:SS)
-        var m = _restSeconds / 60;
-        var s = _restSeconds % 60;
-        var timerStr = m.format("%02d") + ":" + s.format("%02d");
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.22).toNumber(), numFont, timerStr, Graphics.TEXT_JUSTIFY_CENTER);
+        // 2. Header: "REST" -> "READY" at 2:00
+        dc.setColor(ringColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, isReady ? "READY" : "REST", Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 3. Last Set info
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.55).toNumber(), Graphics.FONT_SMALL, "Last Set: " + _lastSetReps + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+        // 3. Rest Timer (M:SS)
+        var timerStr = PullUpTheme.formatTime(_restSeconds);
+        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.27).toNumber(), PullUpTheme.getRestTimerFont(h), timerStr, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 4. Total Workout Reps & Next Set Preview
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.65).toNumber(), Graphics.FONT_XTINY, "Total: " + _totalReps + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+        // 4. Calm summary line
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, "Last " + _lastSetReps + " · Total " + _totalReps, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 5. Button Hints
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.76).toNumber(), Graphics.FONT_XTINY, "START: Set " + _currentSet, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "BACK to Finish", Graphics.TEXT_JUSTIFY_CENTER);
+        // 5. Next set cue & finish hint
+        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.69).toNumber(), Graphics.FONT_XTINY, "Next: Set " + _currentSet, Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.setColor(PullUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "BACK · Finish", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

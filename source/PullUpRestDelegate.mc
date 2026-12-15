@@ -1,3 +1,4 @@
+import Toybox.Attention;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Timer;
@@ -29,6 +30,15 @@ class PullUpRestDelegate extends WatchUi.BehaviorDelegate {
     public function onTimerTick() as Void {
         _restSeconds++;
         _view.setRestSeconds(_restSeconds);
+        if (_restSeconds == 120) {
+            try {
+                if (Attention has :vibrate) {
+                    Attention.vibrate([new Attention.VibeProfile(60, 200)] as Array<Attention.VibeProfile>);
+                }
+            } catch (e) {
+                System.println("Rest haptic error: " + e.getErrorMessage());
+            }
+        }
         WatchUi.requestUpdate();
     }
 
@@ -55,7 +65,11 @@ class PullUpRestDelegate extends WatchUi.BehaviorDelegate {
     function onBack() as Boolean {
         _stopTimer();
         // Show confirmation view to save or discard the workout.
-        var finishView = new PullUpFinishView(_multiDelegate.getTotalReps());
+        var finishView = new PullUpFinishView(
+            _multiDelegate.getTotalReps(),
+            _multiDelegate.getCompletedSets(),
+            _multiDelegate.getWorkoutDurationSec()
+        );
         var finishDelegate = new PullUpFinishDelegate(_multiDelegate, self);
         WatchUi.pushView(finishView, finishDelegate, WatchUi.SLIDE_UP);
         return true;

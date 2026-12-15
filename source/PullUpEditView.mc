@@ -28,43 +28,50 @@ class PullUpEditView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PullUpTheme.getHeroFont(h);
 
-        // Background.
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Background
+        dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
 
-        // 1. Title with dynamic exercise name: "PULL UP DONE" or "CHIN UP DONE" / "SET 1: CHIN UP"
-        var titleText = _isMultiSet
-            ? ("SET " + _setNumber + ": " + _exerciseName)
-            : (_exerciseName + " DONE");
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
-
-        // 2. Large editable rep count
         var isPr = (_repCount > PullUpStorage.getPrSet());
-        var repColor = isPr ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
-        dc.setColor(repColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.23).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
-
-        // 3. Hints (bezel-safe stacked rows)
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.56).toNumber(), Graphics.FONT_XTINY, "UP / DOWN: Adjust Reps", Graphics.TEXT_JUSTIFY_CENTER);
-
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.63).toNumber(), Graphics.FONT_XTINY, "Hold UP: Pull / Chin", Graphics.TEXT_JUSTIFY_CENTER);
-
-        var saveHint = _isMultiSet ? "START: Save & Rest" : "START: Save";
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.71).toNumber(), Graphics.FONT_XTINY, saveHint, Graphics.TEXT_JUSTIFY_CENTER);
-
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.78).toNumber(), Graphics.FONT_XTINY, "BACK: Discard", Graphics.TEXT_JUSTIFY_CENTER);
-
         if (isPr) {
-            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "* NEW RECORD *", Graphics.TEXT_JUSTIFY_CENTER);
+            PullUpTheme.drawBezelRing(dc, 1.0f, PullUpTheme.COLOR_MUTED, PullUpTheme.COLOR_PR);
         }
+
+        // 1. Title
+        var titleText = _isMultiSet ? ("SET " + _setNumber + " DONE") : "SET DONE";
+        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 2. Large editable rep count (true gold only when beating PR)
+        var repColor = isPr ? PullUpTheme.COLOR_PR : PullUpTheme.COLOR_PRIMARY;
+        dc.setColor(repColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_HERO).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 3. Interactive Pull-Up / Chin-Up pill chip
+        var chipLabel = isChinUp() ? "CHIN-UP" : "PULL-UP";
+        PullUpTheme.drawPillChip(
+            dc,
+            cx,
+            (h * 0.64).toNumber(),
+            chipLabel,
+            PullUpTheme.COLOR_PRIMARY,
+            PullUpTheme.COLOR_CHIP_BORDER
+        );
+
+        // 4. Optional PR trophy badge
+        if (isPr) {
+            var prY = (h * 0.75).toNumber();
+            PullUpTheme.drawTrophy(dc, cx - 48, prY, 16, PullUpTheme.COLOR_PR);
+            dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + 12, prY, Graphics.FONT_XTINY, "NEW PR", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // 5. Single concise hint + 2 o'clock START arc
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "UP/DN ±1 · Hold UP", Graphics.TEXT_JUSTIFY_CENTER);
+        PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
     }
 
     public function increment() as Void {

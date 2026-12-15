@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <strings>
     <!-- Application name shown in the launcher for BETA testing -->
-    <string id="AppName">Pull Ups (Beta)</string>
+    <string id="AppName">Pull-Ups (Beta)</string>
     <string id="AppTitle">PULL UP BETA</string>
 
     <!-- Main screen status labels -->
