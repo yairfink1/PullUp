@@ -11,10 +11,12 @@ import Toybox.WatchUi;
 // ---------------------------------------------------------------------------
 class PullUpManualAddView extends WatchUi.View {
 
-    private var _repCount as Number = 5;
+    private var _repCount  as Number = 5;
+    private var _todayReps as Number = 0;
 
     function initialize() {
         View.initialize();
+        _todayReps = PullUpStorage.getTodayReps();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -37,7 +39,11 @@ class PullUpManualAddView extends WatchUi.View {
         dc.drawText(cx, (h * PullUpTheme.Y_HERO).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.82).toNumber(), Graphics.FONT_XTINY, "±1 · Hold UP +5", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * PullUpTheme.Y_SUB_HERO).toNumber(), Graphics.FONT_XTINY, "reps", Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.drawText(cx, (h * PullUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "New total " + (_todayReps + _repCount), Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "±1 · Hold Up: +5", Graphics.TEXT_JUSTIFY_CENTER);
 
         PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
     }

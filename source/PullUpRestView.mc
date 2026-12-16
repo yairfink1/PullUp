@@ -43,7 +43,7 @@ class PullUpRestView extends WatchUi.View {
         var progress  = _restSeconds.toFloat() / TARGET_REST_SEC.toFloat();
         var ringColor = isReady ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_REST;
         PullUpTheme.drawBezelRing(dc, progress, PullUpTheme.COLOR_MUTED, ringColor);
-        PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
+        PullUpTheme.drawStartArcOverRing(dc, PullUpTheme.COLOR_LIVE);
 
         // 2. Header: "REST" -> "READY" at 2:00
         dc.setColor(ringColor, Graphics.COLOR_TRANSPARENT);
@@ -59,10 +59,10 @@ class PullUpRestView extends WatchUi.View {
         dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, "Last " + _lastSetReps + " · Total " + _totalReps, Graphics.TEXT_JUSTIFY_CENTER);
 
         // 5. Next set cue & finish hint
-        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.69).toNumber(), Graphics.FONT_XTINY, "Next: Set " + _currentSet, Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(PullUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "BACK · Finish", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "Back: finish", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

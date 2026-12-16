@@ -10,18 +10,20 @@ module PullUpTheme {
 
     // Semantic AMOLED Color Palette
     const COLOR_BG          = Graphics.COLOR_BLACK;
-    const COLOR_LIVE        = 0x00E676; // Live rep counts, START arc, rest ready, glance bar
+    const COLOR_LIVE        = 0x00E676; // Live counts, START arc, rest ready
     const COLOR_MULTI       = 0xFF6D00; // Multi-Set mode identity only
+    const COLOR_MULTI_DIM1  = 0xB34C00; // Faded Multi-Set dot 2
+    const COLOR_MULTI_DIM2  = 0x662B00; // Faded Multi-Set dot 3
     const COLOR_REST        = 0x29B6F6; // Rest header & progress ring
     const COLOR_PR          = 0xFFD54F; // True bright gold - PRs ONLY
     const COLOR_PRIMARY     = Graphics.COLOR_WHITE;
     const COLOR_SECONDARY   = Graphics.COLOR_LT_GRAY;
     const COLOR_MUTED       = 0x555555; // Ring tracks, gridlines, zero-day dashes, chevron
     const COLOR_REC_DOT     = 0xFF3B30; // Active recording indicator dot
-    const COLOR_BAR         = 0x29B6F6; // History bars for past 6 days
-    const COLOR_BAR_TODAY   = 0x4FC3F7; // Highlighted today bar in history
-    const COLOR_CHIP_BG     = 0x162436; // Pull/Chin pill fill
-    const COLOR_CHIP_BORDER = 0x29B6F6; // Pull/Chin pill outline
+    const COLOR_BAR         = 0x8A8A8A; // History bars for past days
+    const COLOR_BAR_TODAY   = 0xFFFFFF; // Highlighted today bar in history
+    const COLOR_CHIP_BG     = 0x1E1E1E; // Pull/Chin pill fill
+    const COLOR_CHIP_BORDER = 0xAAAAAA; // Pull/Chin pill outline
 
     // Unified Vertical Rhythm Constants (ratios of screen height h)
     const Y_TITLE    = 0.10f;
@@ -59,6 +61,22 @@ module PullUpTheme {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawArc(w / 2, h / 2, r, Graphics.ARC_COUNTER_CLOCKWISE, 16, 44);
         dc.setPenWidth(1);
+    }
+
+    // Cuts a black gap into any bezel ring at 2 o'clock before drawing the START arc
+    // so only one ring or arc occupies that radius at a time.
+    function drawStartArcOverRing(dc as Graphics.Dc, color as Number) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var minDim = (w < h) ? w : h;
+        var r = (minDim / 2) - 6;
+
+        dc.setPenWidth(12);
+        dc.setColor(COLOR_BG, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(w / 2, h / 2, r, Graphics.ARC_COUNTER_CLOCKWISE, 10, 50);
+        dc.setPenWidth(1);
+
+        drawStartArc(dc, color);
     }
 
     // Draws a full-circle subtle track and clockwise progress arc from 12 o'clock.
@@ -169,15 +187,15 @@ module PullUpTheme {
         }
     }
 
-    // Draws 3 stacked horizontal bars representing Multi-Set mode.
-    function drawSetStackIcon(dc as Graphics.Dc, cx as Number, cy as Number, color as Number) as Void {
-        var barH = 5;
-        var gap = 5;
-        var topY = cy - (barH + gap + (barH / 2));
+    // Draws three fading orange circles suggesting a sequence of sets.
+    function drawSetDotsIcon(dc as Graphics.Dc, cx as Number, cy as Number) as Void {
+        dc.setColor(COLOR_MULTI, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx - 20, cy, 6);
 
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(cx - 22, topY, 44, barH, 2);
-        dc.fillRoundedRectangle(cx - 18, topY + barH + gap, 36, barH, 2);
-        dc.fillRoundedRectangle(cx - 14, topY + (barH + gap) * 2, 28, barH, 2);
+        dc.setColor(COLOR_MULTI_DIM1, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, 6);
+
+        dc.setColor(COLOR_MULTI_DIM2, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx + 20, cy, 6);
     }
 }

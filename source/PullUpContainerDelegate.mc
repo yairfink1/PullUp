@@ -614,6 +614,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
             _multiSession.addLap();
         }
 
+        var oldSetPr = PullUpStorage.getPrSet();
         var setPrBeaten = PullUpStorage.checkSetPr(confirmedReps);
         PullUpStorage.addReps(confirmedReps);
         _view.refreshCachedStats();
@@ -629,7 +630,7 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
             var celebView = new PullUpCelebrationView(
                 "BEST SET!",
                 confirmedReps,
-                confirmedReps.toString() + " REPS"
+                PullUpStorage.formatPrDelta(confirmedReps, oldSetPr)
             );
             var celebDelegate = new PullUpCelebrationDelegate(celebView);
             WatchUi.pushView(celebView, celebDelegate, WatchUi.SLIDE_UP);
@@ -682,6 +683,10 @@ class PullUpContainerDelegate extends PullUpMultiSetController {
             _multiPullRepsField  = null;
             _multiChinRepsField  = null;
             _multiLapExField     = null;
+        }
+
+        if (_multiTotalReps > 0) {
+            PullUpStorage.setLastWorkout(_multiCompletedSets, _multiTotalReps);
         }
 
         var prResult = PullUpStorage.checkDayOrWeekPr();

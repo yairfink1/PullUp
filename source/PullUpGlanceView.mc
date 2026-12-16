@@ -22,7 +22,7 @@ class PullUpGlanceView extends WatchUi.GlanceView {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var todayReps = PullUpStorage.getTodayReps();
-        var weekReps  = PullUpStorage.getWeekReps();
+        var weekReps  = PullUpStorage.getRolling7DayTotal();
 
         dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
@@ -59,10 +59,10 @@ class PullUpGlanceView extends WatchUi.GlanceView {
             dc.fillRoundedRectangle(0, barY, fillW, barH, 2);
         }
 
-        // 4. Line 2: Weekly reps
+        // 4. Line 2: Rolling 7-day reps (matches History page)
         var weekColor = (weekReps > 0) ? PullUpTheme.COLOR_SECONDARY : PullUpTheme.COLOR_MUTED;
         dc.setColor(weekColor, Graphics.COLOR_TRANSPARENT);
-        var weekText = weekReps.toString() + ((weekReps == 1) ? " rep this week" : " reps this week");
+        var weekText = weekReps.toString() + ((weekReps == 1) ? " rep · 7 days" : " reps · 7 days");
         dc.drawText(0, (h * 0.70).toNumber(), metricFont, weekText, Graphics.TEXT_JUSTIFY_LEFT);
     }
 }

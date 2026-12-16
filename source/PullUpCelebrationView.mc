@@ -7,8 +7,10 @@ import Toybox.WatchUi;
 // ---------------------------------------------------------------------------
 // PullUpCelebrationView - celebratory screen shown when a new PR is set.
 //
-// Automatically pops itself after 3.5 seconds, or immediately when any
-// physical key or screen tap is received via PullUpCelebrationDelegate.
+// Displays a large gold trophy, PR category, gold hero count, and delta vs.
+// the previous record. Automatically pops itself after 3.5 seconds, or
+// immediately when any physical key or screen tap is received via
+// PullUpCelebrationDelegate.
 // ---------------------------------------------------------------------------
 class PullUpCelebrationView extends WatchUi.View {
 
@@ -77,7 +79,7 @@ class PullUpCelebrationView extends WatchUi.View {
         PullUpTheme.drawBezelRing(dc, 1.0f, PullUpTheme.COLOR_MUTED, PullUpTheme.COLOR_PR);
 
         // 1. Vector Trophy
-        PullUpTheme.drawTrophy(dc, cx, (h * 0.14).toNumber(), 24, PullUpTheme.COLOR_PR);
+        PullUpTheme.drawTrophy(dc, cx, (h * 0.13).toNumber(), 44, PullUpTheme.COLOR_PR);
 
         // 2. PR Category ("BEST SET!", "BEST DAY!", "BEST WEEK!")
         dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
@@ -87,8 +89,12 @@ class PullUpCelebrationView extends WatchUi.View {
         dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.36).toNumber(), PullUpTheme.getHeroFont(h), _prValue.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 4. Clean Unit (no repeated value)
+        // 4. Unit and delta vs. previous record
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_SMALL, (_prValue == 1) ? "rep" : "reps", Graphics.TEXT_JUSTIFY_CENTER);
+
+        if (_prSub.length() > 0) {
+            dc.drawText(cx, (h * 0.83).toNumber(), Graphics.FONT_XTINY, _prSub, Graphics.TEXT_JUSTIFY_CENTER);
+        }
     }
 }

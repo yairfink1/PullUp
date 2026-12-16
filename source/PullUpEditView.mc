@@ -68,10 +68,15 @@ class PullUpEditView extends WatchUi.View {
             dc.drawText(cx + 12, prY, Graphics.FONT_XTINY, "NEW PR", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        // 5. Single concise hint + 2 o'clock START arc
-        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "UP/DN ±1 · Hold UP", Graphics.TEXT_JUSTIFY_CENTER);
-        PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
+        // 5. Hide hint in PR state so ring, trophy, and NEW PR have breathing room;
+        // cut a black gap in the PR ring so it never collides with the START arc.
+        if (isPr) {
+            PullUpTheme.drawStartArcOverRing(dc, PullUpTheme.COLOR_LIVE);
+        } else {
+            dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, (h * PullUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "±1 · Hold Up: type", Graphics.TEXT_JUSTIFY_CENTER);
+            PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
+        }
     }
 
     public function increment() as Void {

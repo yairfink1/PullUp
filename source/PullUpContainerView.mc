@@ -41,10 +41,12 @@ class PullUpContainerView extends WatchUi.View {
     private var _indicatorTimer      as Timer.Timer?;
 
     // Cached stats so onUpdate never hits Storage during 60fps scroll animations
-    private var _cachedToday as Number = 0;
-    private var _cachedPrSet as Number = 0;
-    private var _cachedPrDay as Number = 0;
-    private var _cachedDays  as Array<Dictionary<Symbol, Object>> = [];
+    private var _cachedToday    as Number = 0;
+    private var _cachedPrSet    as Number = 0;
+    private var _cachedPrDay    as Number = 0;
+    private var _cachedLastSets as Number = 0;
+    private var _cachedLastReps as Number = 0;
+    private var _cachedDays     as Array<Dictionary<Symbol, Object>> = [];
 
     function initialize() {
         View.initialize();
@@ -54,10 +56,12 @@ class PullUpContainerView extends WatchUi.View {
 
     // Re-reads persisted stats. Call whenever storage changes (not per frame).
     public function refreshCachedStats() as Void {
-        _cachedToday = PullUpStorage.getTodayReps();
-        _cachedPrSet = PullUpStorage.getPrSet();
-        _cachedPrDay = PullUpStorage.getPrDay();
-        _cachedDays  = PullUpStorage.getRolling7Days();
+        _cachedToday    = PullUpStorage.getTodayReps();
+        _cachedPrSet    = PullUpStorage.getPrSet();
+        _cachedPrDay    = PullUpStorage.getPrDay();
+        _cachedLastSets = PullUpStorage.getLastWorkoutSets();
+        _cachedLastReps = PullUpStorage.getLastWorkoutReps();
+        _cachedDays     = PullUpStorage.getRolling7Days();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -204,24 +208,27 @@ class PullUpContainerView extends WatchUi.View {
 
         if (_quickIsRecording) {
             var titleY = yOff + (h * PullUpTheme.Y_TITLE).toNumber();
-            var dims = dc.getTextDimensions(_quickStatusText, Graphics.FONT_SMALL);
+            var titleText = "QUICK SET";
+            var dims = dc.getTextDimensions(titleText, Graphics.FONT_SMALL);
             PullUpTheme.drawRecordingDot(dc, cx - (dims[0] / 2) - 10, titleY + (dims[1] / 2), _quickPulse);
-            dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, titleY, Graphics.FONT_SMALL, _quickStatusText, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, titleY, Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
 
             dc.setColor(PullUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * PullUpTheme.Y_HERO).toNumber(), numFont, _quickReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
             dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * 0.62).toNumber(), Graphics.FONT_MEDIUM, _quickTimeText, Graphics.TEXT_JUSTIFY_CENTER);
+
+            dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_2).toNumber(), Graphics.FONT_XTINY, _quickStatusText, Graphics.TEXT_JUSTIFY_CENTER);
         } else {
             dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "QUICK SET", Graphics.TEXT_JUSTIFY_CENTER);
 
             var today = _cachedToday;
             var prSet = _cachedPrSet;
-            var heroColor = (today > 0) ? PullUpTheme.COLOR_PRIMARY : PullUpTheme.COLOR_MUTED;
-            dc.setColor(heroColor, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * PullUpTheme.Y_HERO).toNumber(), numFont, today.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
             dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
@@ -229,7 +236,7 @@ class PullUpContainerView extends WatchUi.View {
 
             if (prSet > 0) {
                 dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "PR Set: " + prSet, Graphics.TEXT_JUSTIFY_CENTER);
+                dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet, Graphics.TEXT_JUSTIFY_CENTER);
             }
 
             if (yOff == 0) {
@@ -258,20 +265,30 @@ class PullUpContainerView extends WatchUi.View {
             dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * 0.62).toNumber(), Graphics.FONT_MEDIUM, _multiTimeText, Graphics.TEXT_JUSTIFY_CENTER);
 
-            var subText = (_multiSampleText.length() > 0) ? _multiSampleText : ("Total: " + _multiTotalReps);
+            var subText = (_multiSampleText.length() > 0) ? _multiSampleText : ("Total " + _multiTotalReps);
             dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_2).toNumber(), Graphics.FONT_XTINY, subText, Graphics.TEXT_JUSTIFY_CENTER);
         } else {
             dc.setColor(PullUpTheme.COLOR_MULTI, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "MULTI-SET", Graphics.TEXT_JUSTIFY_CENTER);
 
-            PullUpTheme.drawSetStackIcon(dc, cx, yOff + (h * 0.36).toNumber(), PullUpTheme.COLOR_MULTI);
+            PullUpTheme.drawSetDotsIcon(dc, cx, yOff + (h * 0.33).toNumber());
 
-            dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.48).toNumber(), Graphics.FONT_MEDIUM, "Set " + _multiSetNum, Graphics.TEXT_JUSTIFY_CENTER);
+            if (_cachedLastReps > 0) {
+                dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.41).toNumber(), Graphics.FONT_XTINY, "Last workout", Graphics.TEXT_JUSTIFY_CENTER);
+
+                var setsLabel = (_cachedLastSets == 1) ? " set · " : " sets · ";
+                var lastText = _cachedLastSets.toString() + setsLabel + _cachedLastReps.toString();
+                dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.47).toNumber(), Graphics.FONT_MEDIUM, lastText, Graphics.TEXT_JUSTIFY_CENTER);
+            } else {
+                dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.45).toNumber(), Graphics.FONT_MEDIUM, "Set " + _multiSetNum, Graphics.TEXT_JUSTIFY_CENTER);
+            }
 
             dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "Today: " + _cachedToday, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, yOff + (h * PullUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, _cachedToday + " today", Graphics.TEXT_JUSTIFY_CENTER);
 
             if (yOff == 0) {
                 PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
@@ -301,15 +318,12 @@ class PullUpContainerView extends WatchUi.View {
         var prDay = _cachedPrDay;
         var prSet = _cachedPrSet;
 
-        // Title, 7-Day Total Hero & Average Subtitle
-        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.06).toNumber(), Graphics.FONT_XTINY, "Pull-Ups", Graphics.TEXT_JUSTIFY_CENTER);
-
+        // Title & 7-Day Summary (aligned to shared Y_TITLE rhythm)
         dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.11).toNumber(), Graphics.FONT_LARGE, weekTotal.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, yOff + (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "7 DAYS", Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.22).toNumber(), Graphics.FONT_XTINY, "7-day · " + avgReps + " avg", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, yOff + (h * 0.21).toNumber(), Graphics.FONT_XTINY, weekTotal + " reps · " + avgReps + "/day", Graphics.TEXT_JUSTIFY_CENTER);
 
         // Scale & Grid Lines (round up to clean multiples)
         var scaleMax = ((maxReps + 9) / 10) * 10;
@@ -321,7 +335,7 @@ class PullUpContainerView extends WatchUi.View {
         }
 
         var chartTop    = yOff + (h * 0.30).toNumber();
-        var chartBottom = yOff + (h * 0.64).toNumber();
+        var chartBottom = yOff + (h * 0.66).toNumber();
         var chartHeight = chartBottom - chartTop;
 
         var chartWidth = (w * 0.54).toNumber();
@@ -365,8 +379,8 @@ class PullUpContainerView extends WatchUi.View {
                 if (barH > chartHeight) { barH = chartHeight; }
                 var barY = chartBottom - barH;
 
-                if (reps >= 100) {
-                    dc.setColor(PullUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+                if (prDay > 0 && reps == prDay) {
+                    dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
                 } else if (isToday) {
                     dc.setColor(PullUpTheme.COLOR_BAR_TODAY, Graphics.COLOR_TRANSPARENT);
                 } else {
@@ -374,12 +388,6 @@ class PullUpContainerView extends WatchUi.View {
                 }
 
                 dc.fillRoundedRectangle(barX, barY, barWidth, barH, 2);
-
-                // Highlight all-time Day PR with a gold dot above the bar
-                if (prDay > 0 && reps == prDay) {
-                    dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
-                    dc.fillCircle(barX + (barWidth / 2), barY - 5, 3);
-                }
             }
 
             dc.setColor(isToday ? PullUpTheme.COLOR_PRIMARY : PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
@@ -393,7 +401,7 @@ class PullUpContainerView extends WatchUi.View {
         // All-time PR summary
         if (prSet > 0 || prDay > 0) {
             dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.78).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet + " · Day " + prDay, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, yOff + (h * 0.80).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet + " · Day " + prDay, Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
 }

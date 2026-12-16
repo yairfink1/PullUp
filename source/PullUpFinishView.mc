@@ -34,11 +34,10 @@ class PullUpFinishView extends WatchUi.View {
 
         // 1. Title
         dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_TINY, "WORKOUT DONE?", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "FINISH?", Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 2. Large Total Reps
-        var heroColor = (_totalReps > 0) ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_PRIMARY;
-        dc.setColor(heroColor, Graphics.COLOR_TRANSPARENT);
+        // 2. Large Total Reps (white because this is a completed total, not live counting)
+        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * PullUpTheme.Y_HERO).toNumber(), numFont, _totalReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
         // 3. Mini-summary (sets · duration)
@@ -47,12 +46,9 @@ class PullUpFinishView extends WatchUi.View {
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, summary, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 4. Save cue + 2 o'clock START arc + single bottom hint
-        dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.70).toNumber(), Graphics.FONT_XTINY, "Save", Graphics.TEXT_JUSTIFY_CENTER);
+        // 4. 2 o'clock START arc (save cue) + single legible hint inside the bezel
         PullUpTheme.drawStartArc(dc, PullUpTheme.COLOR_LIVE);
-
-        dc.setColor(PullUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.82).toNumber(), Graphics.FONT_XTINY, "DN rest · BACK drop", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.74).toNumber(), Graphics.FONT_XTINY, "Down: rest · Back: discard", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

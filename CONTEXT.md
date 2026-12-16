@@ -33,7 +33,11 @@ The app automatically counts pull-up and chin-up repetitions live during a set a
    - **Finish**: `"WORKOUT DONE?"`, total reps hero, mini-summary (`"N sets · M:SS"`), `"Save"` + START arc, and `"DN rest · BACK drop"`.
    - **Celebration**: Full gold bezel ring, vector trophy, PR category, giant gold value, and `"reps"` unit (auto-dismisses after 3.5 s).
 7. **Settings & Manual Entry (`PullUpSettingsMenu`, `PullUpManualAddView`):**
-   - Native `Menu2` with `"Save to Connect"` toggle (default off) and `"Add Reps Manually"` (`±1 · Hold UP +5` + START arc).
+   - Native `Menu2` with `"Save to Connect"` toggle (default off) and `"Add Reps Manually"` (`"Log a set by hand"`, `"reps"`, `"New total N"`, `"±1 · Hold Up: +5"` + START arc).
+8. **Round-2 Visual Polish (Beta `1.14.0`):**
+   - `PullUpTheme.drawStartArcOverRing` clears a black 2 o'clock gap (`penWidth=12`) before drawing the START arc so bezel rings (Rest & Edit PR) never collide with it; `drawSetDotsIcon` replaces the 3-bar stack on Multi-Set idle.
+   - Neutral palette fixes: `COLOR_BAR` (`0x8A8A8A`), `COLOR_BAR_TODAY` (`0xFFFFFF`), `COLOR_PR` for PR-day bars (replacing green/blue bars), neutral pill border (`0xAAAAAA`), white Finish hero, and unified `Button: action` `COLOR_SECONDARY` hints.
+   - `PullUpStorage` adds `KEY_LAST_WO_SETS`/`KEY_LAST_WO_REPS` (shown on Multi-Set idle as `"Last workout"`), `formatPrDelta` (`"+N vs old"` on Celebration), and `getRolling7DayTotal()` so `PullUpGlanceView` (`"N reps · 7 days"`) matches the `"7 DAYS"` History page.
 
 ---
 

@@ -29,6 +29,10 @@ module PullUpStorage {
     const KEY_PR_DAY_CELEB_DATE  as String = "pullup_pr_day_celeb_date";
     const KEY_PR_WEEK_CELEB_DATE as String = "pullup_pr_week_celeb_date";
 
+    // Last completed Multi-Set workout summary.
+    const KEY_LAST_WO_SETS       as String = "pullup_last_wo_sets";
+    const KEY_LAST_WO_REPS       as String = "pullup_last_wo_reps";
+
     // Application Settings (Properties)
     const KEY_SAVE_TO_CONNECT    as String = "saveToConnect";
 
@@ -288,7 +292,7 @@ module PullUpStorage {
             result[:type]  = :set;
             result[:value] = repsToAdd;
             result[:title] = "BEST SET!";
-            result[:sub]   = repsToAdd.toString() + " REPS";
+            result[:sub]   = formatPrDelta(repsToAdd, oldSetPr);
             System.println("PullUpStorage: NEW SET PR! " + repsToAdd + " reps (previous: " + oldSetPr + ")");
         } else if (isDayPr && oldDayPr > 0 && canCelebDay) {
             Storage.setValue(KEY_PR_DAY_CELEB_DATE, todayKey);
@@ -296,7 +300,7 @@ module PullUpStorage {
             result[:type]  = :day;
             result[:value] = todayReps;
             result[:title] = "BEST DAY!";
-            result[:sub]   = todayReps.toString() + " REPS TODAY";
+            result[:sub]   = formatPrDelta(todayReps, oldDayPr);
             System.println("PullUpStorage: NEW DAY PR! " + todayReps + " reps (previous: " + oldDayPr + ")");
         } else if (isWeekPr && oldWeekPr > 0 && canCelebWeek) {
             Storage.setValue(KEY_PR_WEEK_CELEB_DATE, weekKey);
@@ -304,7 +308,7 @@ module PullUpStorage {
             result[:type]  = :week;
             result[:value] = weekReps;
             result[:title] = "BEST WEEK!";
-            result[:sub]   = weekReps.toString() + " REPS THIS WEEK";
+            result[:sub]   = formatPrDelta(weekReps, oldWeekPr);
             System.println("PullUpStorage: NEW WEEK PR! " + weekReps + " reps (previous: " + oldWeekPr + ")");
         }
 
@@ -357,7 +361,7 @@ module PullUpStorage {
                 result[:type]  = :day;
                 result[:value] = todayReps;
                 result[:title] = "BEST DAY!";
-                result[:sub]   = todayReps.toString() + " REPS TODAY";
+                result[:sub]   = formatPrDelta(todayReps, oldDayPr);
                 System.println("PullUpStorage: NEW DAY PR! " + todayReps + " reps (was " + oldDayPr + ")");
                 return result;
             }
@@ -371,13 +375,47 @@ module PullUpStorage {
                 result[:type]  = :week;
                 result[:value] = weekReps;
                 result[:title] = "BEST WEEK!";
-                result[:sub]   = weekReps.toString() + " REPS THIS WEEK";
+                result[:sub]   = formatPrDelta(weekReps, oldWeekPr);
                 System.println("PullUpStorage: NEW WEEK PR! " + weekReps + " reps (was " + oldWeekPr + ")");
                 return result;
             }
         }
 
         return result;
+    }
+
+    // Returns the sum of reps across the rolling 7-day window.
+    function getRolling7DayTotal() as Number {
+        var arr = _getHistoryArray();
+        var total = 0;
+        for (var i = 0; i < arr.size(); i++) {
+            total += arr[i];
+        }
+        return total;
+    }
+
+    // Persists the last completed Multi-Set workout summary for the idle screen.
+    function setLastWorkout(sets as Number, reps as Number) as Void {
+        Storage.setValue(KEY_LAST_WO_SETS, sets);
+        Storage.setValue(KEY_LAST_WO_REPS, reps);
+    }
+
+    function getLastWorkoutSets() as Number {
+        var v = Storage.getValue(KEY_LAST_WO_SETS);
+        return (v instanceof Number) ? (v as Number) : 0;
+    }
+
+    function getLastWorkoutReps() as Number {
+        var v = Storage.getValue(KEY_LAST_WO_REPS);
+        return (v instanceof Number) ? (v as Number) : 0;
+    }
+
+    // Formats the delta over the previous record for the celebration screen.
+    function formatPrDelta(newVal as Number, oldVal as Number) as String {
+        if (oldVal > 0) {
+            return "+" + (newVal - oldVal) + " vs " + oldVal;
+        }
+        return "";
     }
 
     // Computes unique integer representation of current day: YYYYMMDD.
