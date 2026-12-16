@@ -35,6 +35,7 @@ module PullUpStorage {
 
     // Application Settings (Properties)
     const KEY_SAVE_TO_CONNECT    as String = "saveToConnect";
+    const KEY_REST_TARGET_SEC    as String = "pullup_rest_target_sec";
 
     const DAY_LETTERS as Array<String> = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -408,6 +409,20 @@ module PullUpStorage {
     function getLastWorkoutReps() as Number {
         var v = Storage.getValue(KEY_LAST_WO_REPS);
         return (v instanceof Number) ? (v as Number) : 0;
+    }
+
+    // Returns configured rest target in seconds (0 = Off / pure stopwatch default).
+    function getRestTargetSec() as Number {
+        var v = Storage.getValue(KEY_REST_TARGET_SEC);
+        if (v instanceof Number && (v as Number) > 0) {
+            return v as Number;
+        }
+        return 0;
+    }
+
+    // Persists configured rest target in seconds (0 disables the target).
+    function setRestTargetSec(sec as Number) as Void {
+        Storage.setValue(KEY_REST_TARGET_SEC, (sec > 0) ? sec : 0);
     }
 
     // Formats the delta over the previous record for the celebration screen.

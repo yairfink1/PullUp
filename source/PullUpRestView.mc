@@ -7,18 +7,18 @@ import Toybox.WatchUi;
 // ---------------------------------------------------------------------------
 class PullUpRestView extends WatchUi.View {
 
-    const TARGET_REST_SEC = 120;
-
     private var _restSeconds  as Number = 0;
     private var _lastSetReps  as Number = 0;
     private var _totalReps    as Number = 0;
     private var _currentSet   as Number = 1;
+    private var _targetSec    as Number = 0;
 
     function initialize(lastSetReps as Number, totalReps as Number, nextSetNumber as Number) {
         View.initialize();
         _lastSetReps = lastSetReps;
         _totalReps   = totalReps;
         _currentSet  = nextSetNumber;
+        _targetSec   = PullUpStorage.getRestTargetSec();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -38,16 +38,30 @@ class PullUpRestView extends WatchUi.View {
         dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
 
-        // 1. Circular rest progress ring + 2 o'clock START arc
-        var isReady   = (_restSeconds >= TARGET_REST_SEC);
-        var progress  = _restSeconds.toFloat() / TARGET_REST_SEC.toFloat();
-        var ringColor = isReady ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_REST;
+        // 1. Circular rest progress ring + 2 o'clock START arc.
+        // In default stopwatch mode (_targetSec == 0), sweep once every 60s.
+        var progress   = 0.0f;
+        var ringColor  = PullUpTheme.COLOR_REST;
+        var headerText = "REST";
+
+        if (_targetSec > 0) {
+            var isReady = (_restSeconds >= _targetSec);
+            progress = _restSeconds.toFloat() / _targetSec.toFloat();
+            if (isReady) {
+                ringColor  = PullUpTheme.COLOR_LIVE;
+                headerText = "READY";
+            }
+        } else {
+            var secInMin = _restSeconds % 60;
+            progress = (_restSeconds > 0 && secInMin == 0) ? 1.0f : (secInMin.toFloat() / 60.0f);
+        }
+
         PullUpTheme.drawBezelRing(dc, progress, PullUpTheme.COLOR_MUTED, ringColor);
         PullUpTheme.drawStartArcOverRing(dc, PullUpTheme.COLOR_LIVE);
 
-        // 2. Header: "REST" -> "READY" at 2:00
+        // 2. Header: "REST" (or "READY" when optional target is reached)
         dc.setColor(ringColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, isReady ? "READY" : "REST", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * PullUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, headerText, Graphics.TEXT_JUSTIFY_CENTER);
 
         // 3. Rest Timer (M:SS)
         var timerStr = PullUpTheme.formatTime(_restSeconds);

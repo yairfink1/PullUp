@@ -19,6 +19,10 @@ class PullUpSettingsMenuDelegate extends WatchUi.Menu2InputDelegate {
                 PullUpStorage.setSaveToConnect(enabled);
                 System.println("PullUpSettings: saveToConnect set to " + enabled);
             }
+        } else if (id != null && id.equals("rest_target")) {
+            var restTargetView = new PullUpRestTargetView();
+            var restTargetDelegate = new PullUpRestTargetDelegate(restTargetView, item);
+            WatchUi.pushView(restTargetView, restTargetDelegate, WatchUi.SLIDE_UP);
         } else if (id != null && id.equals("manual_add")) {
             var manualView = new PullUpManualAddView();
             var manualDelegate = new PullUpManualAddDelegate(manualView);
@@ -43,6 +47,17 @@ module PullUpSettingsHelper {
             },
             "save_to_connect",
             PullUpStorage.getSaveToConnect(),
+            {}
+        ));
+
+        var restTargetSec = PullUpStorage.getRestTargetSec();
+        var restSub = (restTargetSec > 0)
+            ? PullUpTheme.formatTime(restTargetSec)
+            : (WatchUi.loadResource(Rez.Strings.SettingRestTargetOff) as String);
+        menu.addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.SettingRestTargetTitle) as String,
+            restSub,
+            "rest_target",
             {}
         ));
 

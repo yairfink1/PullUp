@@ -35,6 +35,8 @@
     <string id="SettingSaveToConnectPrompt">Record workouts as Garmin Connect activities</string>
     <string id="SettingSaveToConnectOn">Saves activities</string>
     <string id="SettingSaveToConnectOff">Watch only</string>
+    <string id="SettingRestTargetTitle">Rest Target</string>
+    <string id="SettingRestTargetOff">Off (stopwatch)</string>
     <string id="SettingManualAddTitle">Add Reps Manually</string>
     <string id="SettingManualAddSub">Log a set by hand</string>
 </strings>

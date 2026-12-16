@@ -29,11 +29,11 @@ The app automatically counts pull-up and chin-up repetitions live during a set a
 5. **Edit / Confirm Dialog (`PullUpEditView` / `PullUpEditDelegate`):**
    - Title `"SET DONE"` or `"SET N DONE"`, hero rep count (turns gold with gold bezel ring + vector trophy + `"NEW PR"` when beating PR Set), interactive `"PULL-UP"` / `"CHIN-UP"` pill chip (`Hold UP` toggles), 2 o'clock START arc, and single concise hint (`"UP/DN ±1 · Hold UP"`).
 6. **Rest & Finish Views (`PullUpRestView`, `PullUpFinishView`, `PullUpCelebrationView`):**
-   - **Rest**: Circular bezel progress ring filling clockwise toward **2:00 (120 s)** in cyan, switching to green `"READY"` with a gentle vibration at 2:00, `M:SS` timer, and `"Last X · Total Y"` summary.
+   - **Rest**: Configurable `Rest Target` (defaults to `Off`: pure 60-second cyan stopwatch sweep ring with no buzz or `READY` state). When a custom target is set in Settings (`PullUpRestTargetView`, 5s/30s steps), fills toward that target, buzzes once, and switches to green `"READY"`. Always shows `M:SS` timer and `"Last X · Total Y"` summary.
    - **Finish**: `"WORKOUT DONE?"`, total reps hero, mini-summary (`"N sets · M:SS"`), `"Save"` + START arc, and `"DN rest · BACK drop"`.
    - **Celebration**: Full gold bezel ring, vector trophy, PR category, giant gold value, and `"reps"` unit (auto-dismisses after 3.5 s).
-7. **Settings & Manual Entry (`PullUpSettingsMenu`, `PullUpManualAddView`):**
-   - Native `Menu2` with `"Save to Connect"` toggle (default off) and `"Add Reps Manually"` (`"Log a set by hand"`, `"reps"`, `"New total N"`, `"±1 · Hold Up: +5"` + START arc).
+7. **Settings & Manual Entry (`PullUpSettingsMenu`, `PullUpRestTargetView`, `PullUpManualAddView`):**
+   - Native `Menu2` with `"Save to Connect"` toggle (default off), `"Rest Target"` (`Off (stopwatch)` default or custom `0:05`–`10:00` via `±5s · Hold Up: +30s` picker), and `"Add Reps Manually"` (`"Log a set by hand"`, `"reps"`, `"New total N"`, `"±1 · Hold Up: +5"` + START arc).
 8. **Round-2 Visual Polish (Beta `1.14.0`):**
    - `PullUpTheme.drawStartArcOverRing` clears a black 2 o'clock gap (`penWidth=12`) before drawing the START arc so bezel rings (Rest & Edit PR) never collide with it; `drawSetDotsIcon` replaces the 3-bar stack on Multi-Set idle.
    - Neutral palette fixes: `COLOR_BAR` (`0x8A8A8A`), `COLOR_BAR_TODAY` (`0xFFFFFF`), `COLOR_PR` for PR-day bars (replacing green/blue bars), neutral pill border (`0xAAAAAA`), white Finish hero, and unified `Button: action` `COLOR_SECONDARY` hints.

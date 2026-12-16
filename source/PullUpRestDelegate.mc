@@ -17,11 +17,13 @@ class PullUpRestDelegate extends WatchUi.BehaviorDelegate {
     private var _multiDelegate  as PullUpMultiSetController;
     private var _timer          as Timer.Timer?;
     private var _restSeconds    as Number = 0;
+    private var _targetSec      as Number = 0;
 
     function initialize(view as PullUpRestView, multiDelegate as PullUpMultiSetController) {
         BehaviorDelegate.initialize();
         _view          = view;
         _multiDelegate = multiDelegate;
+        _targetSec     = PullUpStorage.getRestTargetSec();
 
         _timer = new Timer.Timer();
         _timer.start(method(:onTimerTick), 1000, true);
@@ -30,7 +32,7 @@ class PullUpRestDelegate extends WatchUi.BehaviorDelegate {
     public function onTimerTick() as Void {
         _restSeconds++;
         _view.setRestSeconds(_restSeconds);
-        if (_restSeconds == 120) {
+        if (_targetSec > 0 && _restSeconds == _targetSec) {
             try {
                 if (Attention has :vibrate) {
                     Attention.vibrate([new Attention.VibeProfile(60, 200)] as Array<Attention.VibeProfile>);
