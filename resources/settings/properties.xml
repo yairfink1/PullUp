@@ -1,3 +1,4 @@
 <properties>
     <property id="saveToConnect" type="boolean">false</property>
+    <property id="dailyGoal" type="number">50</property>
 </properties>

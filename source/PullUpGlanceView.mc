@@ -23,6 +23,7 @@ class PullUpGlanceView extends WatchUi.GlanceView {
         var h = dc.getHeight();
         var todayReps = PullUpStorage.getTodayReps();
         var weekReps  = PullUpStorage.getRolling7DayTotal();
+        var dailyGoal = PullUpStorage.getDailyGoal();
 
         dc.setColor(PullUpTheme.COLOR_BG, PullUpTheme.COLOR_BG);
         dc.clear();
@@ -34,16 +35,27 @@ class PullUpGlanceView extends WatchUi.GlanceView {
         dc.setColor(PullUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, (h * 0.05).toNumber(), titleFont, "Pull-Ups", Graphics.TEXT_JUSTIFY_LEFT);
 
-        // 2. Line 1: Today's reps
-        var todayColor = (todayReps > 0) ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_SECONDARY;
+        // 2. Line 1: Today's reps (with daily goal ratio when configured)
+        var goalMet = (dailyGoal > 0 && todayReps >= dailyGoal);
+        var todayColor;
+        var todayText;
+        if (dailyGoal > 0) {
+            todayColor = goalMet ? PullUpTheme.COLOR_LIVE : ((todayReps > 0) ? PullUpTheme.COLOR_PRIMARY : PullUpTheme.COLOR_SECONDARY);
+            todayText = todayReps.toString() + " / " + dailyGoal.toString() + " today";
+        } else {
+            todayColor = (todayReps > 0) ? PullUpTheme.COLOR_LIVE : PullUpTheme.COLOR_SECONDARY;
+            todayText = todayReps.toString() + ((todayReps == 1) ? " rep today" : " reps today");
+        }
         dc.setColor(todayColor, Graphics.COLOR_TRANSPARENT);
-        var todayText = todayReps.toString() + ((todayReps == 1) ? " rep today" : " reps today");
         dc.drawText(0, (h * 0.34).toNumber(), metricFont, todayText, Graphics.TEXT_JUSTIFY_LEFT);
 
-        // 3. Sleek progress bar scaled to PR Day (fallback 50)
-        var target = PullUpStorage.getPrDay();
-        if (target < 50) {
-            target = 50;
+        // 3. Sleek progress bar scaled to Daily Goal (or PR Day fallback with floor 50 when Off)
+        var target = dailyGoal;
+        if (target <= 0) {
+            target = PullUpStorage.getPrDay();
+            if (target < 50) {
+                target = 50;
+            }
         }
         var barW = (w * 0.85).toNumber();
         var barH = 4;
@@ -55,7 +67,8 @@ class PullUpGlanceView extends WatchUi.GlanceView {
             var fillW = (todayReps * barW) / target;
             if (fillW > barW) { fillW = barW; }
             if (fillW < 4) { fillW = 4; }
-            dc.setColor(PullUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+            var fillColor = (dailyGoal > 0 && !goalMet) ? PullUpTheme.COLOR_PRIMARY : PullUpTheme.COLOR_LIVE;
+            dc.setColor(fillColor, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(0, barY, fillW, barH, 2);
         }
 

@@ -37,6 +37,9 @@
     <string id="SettingSaveToConnectOff">Watch only</string>
     <string id="SettingRestTargetTitle">Rest Target</string>
     <string id="SettingRestTargetOff">Off (stopwatch)</string>
+    <string id="SettingDailyGoalTitle">Daily Goal</string>
+    <string id="SettingDailyGoalPrompt">Target pull-up reps per day (0 = Off)</string>
+    <string id="SettingDailyGoalOff">Off</string>
     <string id="SettingManualAddTitle">Add Reps Manually</string>
     <string id="SettingManualAddSub">Log a set by hand</string>
 </strings>

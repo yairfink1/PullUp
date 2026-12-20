@@ -23,6 +23,10 @@ class PullUpSettingsMenuDelegate extends WatchUi.Menu2InputDelegate {
             var restTargetView = new PullUpRestTargetView();
             var restTargetDelegate = new PullUpRestTargetDelegate(restTargetView, item);
             WatchUi.pushView(restTargetView, restTargetDelegate, WatchUi.SLIDE_UP);
+        } else if (id != null && id.equals("daily_goal")) {
+            var goalView = new PullUpDailyGoalView();
+            var goalDelegate = new PullUpDailyGoalDelegate(goalView, item);
+            WatchUi.pushView(goalView, goalDelegate, WatchUi.SLIDE_UP);
         } else if (id != null && id.equals("manual_add")) {
             var manualView = new PullUpManualAddView();
             var manualDelegate = new PullUpManualAddDelegate(manualView);
@@ -58,6 +62,17 @@ module PullUpSettingsHelper {
             WatchUi.loadResource(Rez.Strings.SettingRestTargetTitle) as String,
             restSub,
             "rest_target",
+            {}
+        ));
+
+        var dailyGoal = PullUpStorage.getDailyGoal();
+        var goalSub = (dailyGoal > 0)
+            ? (dailyGoal.toString() + " reps")
+            : (WatchUi.loadResource(Rez.Strings.SettingDailyGoalOff) as String);
+        menu.addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.SettingDailyGoalTitle) as String,
+            goalSub,
+            "daily_goal",
             {}
         ));
 

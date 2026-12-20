@@ -30,6 +30,7 @@ class PullUpApp extends Application.AppBase {
 
     // Refresh UI when settings are changed from Garmin Connect Mobile.
     function onSettingsChanged() as Void {
+        PullUpStorage.markSettingsChanged();
         WatchUi.requestUpdate();
     }
 }

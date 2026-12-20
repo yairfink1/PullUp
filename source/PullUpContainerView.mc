@@ -44,9 +44,11 @@ class PullUpContainerView extends WatchUi.View {
     private var _cachedToday    as Number = 0;
     private var _cachedPrSet    as Number = 0;
     private var _cachedPrDay    as Number = 0;
-    private var _cachedLastSets as Number = 0;
-    private var _cachedLastReps as Number = 0;
-    private var _cachedDays     as Array<Dictionary<Symbol, Object>> = [];
+    private var _cachedLastSets    as Number = 0;
+    private var _cachedLastReps    as Number = 0;
+    private var _cachedDailyGoal   as Number = PullUpStorage.DEFAULT_DAILY_GOAL;
+    private var _cachedSettingsVer as Number = -1;
+    private var _cachedDays        as Array<Dictionary<Symbol, Object>> = [];
 
     function initialize() {
         View.initialize();
@@ -56,12 +58,14 @@ class PullUpContainerView extends WatchUi.View {
 
     // Re-reads persisted stats. Call whenever storage changes (not per frame).
     public function refreshCachedStats() as Void {
-        _cachedToday    = PullUpStorage.getTodayReps();
-        _cachedPrSet    = PullUpStorage.getPrSet();
-        _cachedPrDay    = PullUpStorage.getPrDay();
-        _cachedLastSets = PullUpStorage.getLastWorkoutSets();
-        _cachedLastReps = PullUpStorage.getLastWorkoutReps();
-        _cachedDays     = PullUpStorage.getRolling7Days();
+        _cachedToday       = PullUpStorage.getTodayReps();
+        _cachedPrSet       = PullUpStorage.getPrSet();
+        _cachedPrDay       = PullUpStorage.getPrDay();
+        _cachedLastSets    = PullUpStorage.getLastWorkoutSets();
+        _cachedLastReps    = PullUpStorage.getLastWorkoutReps();
+        _cachedDailyGoal   = PullUpStorage.getDailyGoal();
+        _cachedSettingsVer = PullUpStorage.getSettingsVersion();
+        _cachedDays        = PullUpStorage.getRolling7Days();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -171,6 +175,9 @@ class PullUpContainerView extends WatchUi.View {
 
     // --- Main Drawing Pipeline ---
     function onUpdate(dc as Graphics.Dc) as Void {
+        if (_cachedSettingsVer != PullUpStorage.getSettingsVersion()) {
+            refreshCachedStats();
+        }
         var w = dc.getWidth();
         var h = dc.getHeight();
         var cx = w / 2;
@@ -325,8 +332,10 @@ class PullUpContainerView extends WatchUi.View {
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, yOff + (h * 0.21).toNumber(), Graphics.FONT_XTINY, weekTotal + " reps · " + avgReps + "/day", Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Scale & Grid Lines (round up to clean multiples)
-        var scaleMax = ((maxReps + 9) / 10) * 10;
+        // Scale & Grid Lines (round up to clean multiples, including daily goal)
+        var goal = _cachedDailyGoal;
+        var ceilVal = (goal > maxReps) ? goal : maxReps;
+        var scaleMax = ((ceilVal + 9) / 10) * 10;
         if (scaleMax < 50) {
             scaleMax = 50;
         }
@@ -356,6 +365,18 @@ class PullUpContainerView extends WatchUi.View {
         dc.setColor(PullUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(chartRight + 4, yMid - 7, Graphics.FONT_XTINY, midVal.toString(), Graphics.TEXT_JUSTIFY_LEFT);
 
+        // Daily goal dashed green guideline
+        if (goal > 0) {
+            var yGoal = chartBottom - ((goal * chartHeight) / scaleMax);
+            if (yGoal < chartTop) { yGoal = chartTop; }
+            if (yGoal > chartBottom) { yGoal = chartBottom; }
+            dc.setColor(PullUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+            for (var gx = chartLeft; gx < chartRight; gx += 8) {
+                var gx2 = (gx + 4 < chartRight) ? (gx + 4) : chartRight;
+                dc.drawLine(gx, yGoal, gx2, yGoal);
+            }
+        }
+
         // 7 Bars
         var barWidth      = (w >= 360) ? 11 : 8;
         var totalBarWidth = numDays * barWidth;
@@ -381,6 +402,8 @@ class PullUpContainerView extends WatchUi.View {
 
                 if (prDay > 0 && reps == prDay) {
                     dc.setColor(PullUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+                } else if (goal > 0 && reps >= goal) {
+                    dc.setColor(PullUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
                 } else if (isToday) {
                     dc.setColor(PullUpTheme.COLOR_BAR_TODAY, Graphics.COLOR_TRANSPARENT);
                 } else {

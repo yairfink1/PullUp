@@ -36,6 +36,10 @@ module PullUpStorage {
     // Application Settings (Properties)
     const KEY_SAVE_TO_CONNECT    as String = "saveToConnect";
     const KEY_REST_TARGET_SEC    as String = "pullup_rest_target_sec";
+    const KEY_DAILY_GOAL         as String = "dailyGoal";
+    const DEFAULT_DAILY_GOAL     as Number = 50;
+    const MAX_DAILY_GOAL         as Number = 500;
+    var _settingsVersion         as Number = 0;
 
     const DAY_LETTERS as Array<String> = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -58,6 +62,43 @@ module PullUpStorage {
         } catch (e) {
             System.println("PullUpStorage: setSaveToConnect error: " + e.getErrorMessage());
         }
+    }
+
+    // Returns configured daily rep goal (0 = Off, default 50).
+    function getDailyGoal() as Number {
+        try {
+            var val = Properties.getValue(KEY_DAILY_GOAL);
+            if (val instanceof Number) {
+                var n = val as Number;
+                if (n < 0) { return 0; }
+                if (n > MAX_DAILY_GOAL) { return MAX_DAILY_GOAL; }
+                return n;
+            }
+        } catch (e) {
+            System.println("PullUpStorage: getDailyGoal error: " + e.getErrorMessage());
+        }
+        return DEFAULT_DAILY_GOAL;
+    }
+
+    // Persists configured daily rep goal (clamped to [0, MAX_DAILY_GOAL]).
+    function setDailyGoal(reps as Number) as Void {
+        var clamped = reps;
+        if (clamped < 0) { clamped = 0; }
+        if (clamped > MAX_DAILY_GOAL) { clamped = MAX_DAILY_GOAL; }
+        try {
+            Properties.setValue(KEY_DAILY_GOAL, clamped);
+        } catch (e) {
+            System.println("PullUpStorage: setDailyGoal error: " + e.getErrorMessage());
+        }
+        _settingsVersion += 1;
+    }
+
+    function markSettingsChanged() as Void {
+        _settingsVersion += 1;
+    }
+
+    function getSettingsVersion() as Number {
+        return _settingsVersion;
     }
 
     // Returns all-time single-set personal record.

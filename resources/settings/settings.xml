@@ -2,4 +2,7 @@
     <setting propertyKey="@Properties.saveToConnect" title="@Strings.SettingSaveToConnectTitle" prompt="@Strings.SettingSaveToConnectPrompt">
         <settingConfig type="boolean" />
     </setting>
+    <setting propertyKey="@Properties.dailyGoal" title="@Strings.SettingDailyGoalTitle" prompt="@Strings.SettingDailyGoalPrompt">
+        <settingConfig type="numeric" min="0" max="500" />
+    </setting>
 </settings>
