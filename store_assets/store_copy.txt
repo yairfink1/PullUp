@@ -30,49 +30,40 @@ IMAGE SPECIFICATIONS & ASSETS READY FOR UPLOAD:
 ================================================================================
 FULL STORE DESCRIPTION (Copy & paste into Garmin Developer Dashboard):
 ================================================================================
-Elevate your pull-up training with The Amazing Pull Up!
+Automatic 100 Hz pull-up & chin-up rep counter right on your wrist — 100% Free!
 
-Tired of having to manually tap your watch or losing count mid-set? The Amazing Pull Up uses high-frequency 100 Hz accelerometer motion processing to count your pull-ups automatically and accurately live on your wrist, saving you the burden of entering reps manually.
+Tired of tapping buttons or losing count mid-set? The Amazing Pull Up uses high-frequency 100 Hz motion processing to count every pull-up and chin-up automatically while ignoring bar mounting shakes. Whether you do quick "grease the groove" pullups throughout the day or structured calisthenics workouts, every rep counts.
 
-Whether you're doing "grease the groove" sets throughout the day or full calisthenics sessions, this app makes sure every single rep counts.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-KEY HIGHLIGHTS & FEATURES:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FEATURES:
 
-1. AUTOMATIC & ACCURATE REP COUNTING
-Advanced 100 Hz sensor technology automatically identifies each repetition and chin-over-bar inflection. It ignores setup and mounting shakes, so you can just jump on the bar and pull without pressing extra buttons.
+1. AUTOMATIC 100 Hz REP COUNTING (PULL-UPS & CHIN-UPS)
+Automatically counts every pullup and chinup rep, distinguishes Pull-Ups from Chin-Ups, and filters out jump-up and dismount noise—just grab the bar and pull.
 
-2. TRACK YOUR PROGRESS
-Effortlessly log every repetition you perform. Watch your daily and 7-day volume grow over time and see the physical results of your hard work.
+2. QUICK SETS & MULTI-SET WORKOUTS
+• Quick Set: Hop on the bar for a fast standalone set anytime—ideal for grease-the-groove daily volume.
+• Multi-Set Workout: Track full sessions with a live rest stopwatch or custom countdown Rest Target with vibration alerts.
 
-3. 100% FREE TO USE
-No paywalls, no subscriptions, and no trial expirations. A completely free tool built for the calisthenics and fitness community.
+3. DAILY GOAL, 7-DAY HISTORY & PERSONAL RECORDS
+Set a custom Daily Goal, watch your progress right from the Watch Glance bar and 7-day chart, and beat your all-time Personal Records (Best Set, Best Day, Best Week) with celebratory gold screens.
 
-4. BUILD CONSISTENCY & GET STRONGER
-Consistency is the #1 key to pull-up strength. The app provides clear daily feedback that motivates you to stay consistent with your training day after day, ensuring you steadily get stronger.
+4. MANUAL ENTRY & OPTIONAL GARMIN CONNECT SYNC
+Log missed sets manually from Settings, and choose whether to keep reps watch-only or sync sessions to Garmin Connect as Strength Training activities with custom rep fields.
 
-5. FLEXIBLE MODES: QUICK SETS OR STRUCTURED WORKOUTS
-• Single Quick Set: Hop on the bar for a quick standalone set whenever you pass by—ideal for grease-the-groove training.
-• Multi-Set Workout: Complete multiple sets back-to-back with dedicated rest timers between sets to keep your training structured.
+5. 100% FREE — NO ADS, NO PAYWALLS
+No subscriptions, no trial expirations, and no locked features.
 
-6. SPURS YOU TO BEAT YOUR RECORDS
-Tracks your all-time Personal Records across 3 categories:
-• Best Single Set (Most reps in 1 set)
-• Best Day (Highest total reps in a day)
-• Best Week (Highest total reps in a week)
-When you beat a personal record, the app congratulates you with a celebratory gold screen and celebratory vibration pulse!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-7. MINIMALIST WIDGET GLANCE
-Quickly check your current daily and weekly totals in a split second right from the Garmin glance carousel without even opening the full app.
+MORE FREE APPS BY YAIR:
+Also train push-ups? Try The Amazing Push Up - Workout & Reps:
+https://apps.garmin.com/apps/88248dc8-8f75-434c-a827-7877ebfbf098
 
-8. GARMIN CONNECT FIT SYNC
-Saves your sessions directly to Garmin Connect as Strength Training activities with developer rep fields visible in your Garmin Connect activity stats.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SUPPORT INDEPENDENT DEVELOPMENT:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-This app is completely free. If you enjoy using it and it helps you achieve your fitness goals, consider supporting future development:
+SUPPORT & FEEDBACK:
+Built independently in my spare time. If this app helps your training, leaving a quick rating helps other Garmin users discover it—and you can support future updates here:
 Buy Me a Coffee: https://buymeacoffee.com/yair.garmin
 
-Have feedback, questions, or ideas? Please leave a rating or reach out via "Contact Developer"!
+Have a feature idea or feedback? Reach out anytime via "Contact Developer"!
