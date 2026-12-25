@@ -31,6 +31,10 @@ class PullUpSettingsMenuDelegate extends WatchUi.Menu2InputDelegate {
             var manualView = new PullUpManualAddView();
             var manualDelegate = new PullUpManualAddDelegate(manualView);
             WatchUi.pushView(manualView, manualDelegate, WatchUi.SLIDE_UP);
+        } else if (id != null && id.equals("support_dev")) {
+            var supportView = new PullUpSupportView();
+            var supportDelegate = new PullUpSupportDelegate();
+            WatchUi.pushView(supportView, supportDelegate, WatchUi.SLIDE_UP);
         }
     }
 
@@ -80,6 +84,13 @@ module PullUpSettingsHelper {
             WatchUi.loadResource(Rez.Strings.SettingManualAddTitle) as String,
             WatchUi.loadResource(Rez.Strings.SettingManualAddSub) as String,
             "manual_add",
+            {}
+        ));
+
+        menu.addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.SettingSupportTitle) as String,
+            WatchUi.loadResource(Rez.Strings.SettingSupportSub) as String,
+            "support_dev",
             {}
         ));
 
